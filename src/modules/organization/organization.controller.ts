@@ -18,14 +18,16 @@ export const createOrganizationHandler = asyncHandler(async (req: Request,res: R
 
 
 export const getOrganizationById = asyncHandler(async(req: Request, res: Response)=>{
-
+  const { id } = req.params;
+  const organization = await organizationService.getOrganizationById(id);
+  sendSuccess(res, organization, 'Organization retrieved successfully');
 
 });
 
 export const getOrganization = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
-  
+    const organization = await organizationService.getOrganizationById(id);
     sendSuccess(res, null, 'Organization retrieved successfully');
   }
 );
@@ -47,7 +49,60 @@ export const deleteOrganization = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
     const userId = (req as any).user?.userId;
+
+    await organizationService.deleteOrganization(id, userId);
     
     sendSuccess(res, null, 'Organization deleted successfully', 204);
   }
 );
+
+export const getUserOrganizations = asyncHandler(async (req: Request, res: Response) => {
+  const userId = req.user!.userId;
+  const organizations = await organizationService.getUserOrganizations(userId);
+  sendSuccess(res, organizations, 'Organizations retrieved successfully');
+});
+
+
+export const inviteMember = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const userId = req.user!.userId;
+  const data = req.body as InviteMemberInput;
+
+  const membership = await organizationService.inviteMember(id, userId, data);
+  sendSuccess(res, membership, 'Member invited successfully', 201);
+});
+
+// Get organization members
+export const getMembers = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const members = await organizationService.getMembers(id);
+  sendSuccess(res, members, 'Members retrieved successfully');
+});
+
+// Update member role
+export const updateMemberRole = asyncHandler(async (req: Request, res: Response) => {
+  const { id, userId: targetUserId } = req.params;
+  const adminId = req.user!.userId;
+  const { role } = req.body;
+
+  const membership = await organizationService.updateMemberRole(id, adminId, targetUserId, role);
+  sendSuccess(res, membership, 'Member role updated successfully');
+});
+
+// Remove member
+export const removeMember = asyncHandler(async (req: Request, res: Response) => {
+  const { id, userId: targetUserId } = req.params;
+  const adminId = req.user!.userId;
+
+  await organizationService.removeMember(id, adminId, targetUserId);
+  sendSuccess(res, null, 'Member removed successfully', 204);
+});
+
+// Get current user's role in organization
+export const getUserRole = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const userId = req.user!.userId;
+
+  const role = await organizationService.getUserRoleInOrganization(userId, id);
+  sendSuccess(res, { role }, 'User role retrieved successfully');
+});

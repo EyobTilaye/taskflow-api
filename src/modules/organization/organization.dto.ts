@@ -27,7 +27,20 @@ export const updateOrganizationSchema = z.object({
 })
 
 
+export const inviteMemberSchema = z.object({
+  email: z.string()
+    .email('Invalid email format'),
+  role: z.enum(['ADMIN', 'MANAGER', 'MEMBER', 'GUEST'])
+    .default('MEMBER')
+    .optional()
+});
 
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(['ADMIN', 'MANAGER', 'MEMBER', 'GUEST'])
+});
 
 export type createOrganizationDto = z.infer<typeof createOrganizationSchema>;
 export type updateOrganizationDto = z.infer<typeof updateOrganizationSchema>;
+export type inviteMemberDto = z.infer<typeof inviteMemberSchema>;
+export type updateMemberRoleDto = z.infer<typeof updateMemberRoleSchema>;
+

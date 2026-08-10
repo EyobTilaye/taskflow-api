@@ -71,7 +71,7 @@ export const addMember = async(data: {
 export const getUserRole = async(userId: string,organizationId: string) =>{
   console.log("userId: "+userId);
   return prisma.membership.findUnique({
-     where: {
+    where: {
         userId_organizationId: {
           userId,
           organizationId,
@@ -87,3 +87,77 @@ export const update = async(id: string, data: Partial<Organization>): Promise<Or
     data
   })
 }
+
+
+export const findByUserId = async (userId: string) => {
+  return prisma.organization.findMany({
+    where: {
+      memberships: {
+        some: {
+          userId
+        }
+      },
+      deletedAt: null
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+};
+
+export const getMembers = async (organizationId: string) => {
+  return prisma.membership.findMany({
+    where: { organizationId },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatar: true,
+        },
+      },
+    },
+    orderBy: { joinedAt: 'desc' },
+  });
+};
+
+export const updateMemberRole = async (
+  userId: string,
+  organizationId: string,
+  role: string
+) => {
+  return prisma.membership.update({
+    where: {
+      userId_organizationId: {
+        userId,
+        organizationId,
+      },
+    },
+    data: { role },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatar: true,
+        },
+      },
+    },
+  });
+};
+
+export const removeMember = async (userId: string, organizationId: string) => {
+  return prisma.membership.delete({
+    where: {
+      userId_organizationId: {
+        userId,
+        organizationId,
+      },
+    },
+  });
+};
+
+export const isMember = async (userId: string, organizationId: string) => {
+  const membership = await getUserRole(userId, organizationId);
+  return !!membership;
+};
