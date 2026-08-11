@@ -1,4 +1,4 @@
-import { createOrganizationSchema,updateOrganizationSchema,inviteMemberSchema, updateMemberRoleSchema } from "./organization.dto";
+import { createOrganizationSchema,updateOrganizationSchema,inviteMemberSchema, updateMemberRoleSchema} from "./organization.dto";
 import { validate } from "../../shared/middleware/validate";
 import {Router} from 'express';
 import * as organizationController from './organization.controller';

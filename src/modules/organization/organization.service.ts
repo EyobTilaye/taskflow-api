@@ -5,6 +5,8 @@ import { logger } from "../../shared/utils/logger/logger";
 import slugify from "slugify";
 import { createAppError } from "../../shared/middleware/errorHandler";
 import * as userRepository from "../user/user.repository"
+import { MembershipRole } from "@prisma/client";
+
 
 //helper functions
 const excludeSensitiveData = (org: any): OrganizationResponse => {
@@ -157,38 +159,38 @@ export const updateMemberRole = async (
   organizationId: string,
   adminId: string,
   userId: string,
-  role: string
+  role: string  // This comes from request body as string
 ): Promise<MembershipResponse> => {
-  // Check if organization exists
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
     throw createAppError("Organization not found", 404);
   }
 
-  // Check if admin has permission
   const adminMembership = await repository.getUserRole(adminId, organizationId);
   if (!adminMembership || !['OWNER', 'ADMIN'].includes(adminMembership.role)) {
     throw createAppError("You don't have permission to update member roles", 403);
   }
 
-  // Check if target user is a member
   const targetMembership = await repository.getUserRole(userId, organizationId);
   if (!targetMembership) {
     throw createAppError("User is not a member of this organization", 404);
   }
 
-  // Owner cannot be demoted
-  if (targetMembership.role === 'OWNER') {
+  if (targetMembership.role === MembershipRole.OWNER) {
     throw createAppError("Cannot change the role of the organization owner", 403);
   }
 
-  // Only owner can make someone an admin
-  if (role === 'ADMIN' && adminMembership.role !== 'OWNER') {
+  const roleEnum = role as MembershipRole;
+  
+  if (!Object.values(MembershipRole).includes(roleEnum)) {
+    throw createAppError("Invalid role", 400);
+  }
+
+  if (roleEnum === MembershipRole.ADMIN && adminMembership.role !== MembershipRole.OWNER) {
     throw createAppError("Only the owner can make someone an admin", 403);
   }
 
-  // Update role
-  const updated = await repository.updateMemberRole(userId, organizationId, role);
+  const updated = await repository.updateMemberRole(userId, organizationId, roleEnum);
   logger.info(`Role updated for user ${userId} in organization ${organizationId} to ${role}`);
   return updated;
 };

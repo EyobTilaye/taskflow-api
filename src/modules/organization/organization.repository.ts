@@ -123,7 +123,7 @@ export const getMembers = async (organizationId: string) => {
 export const updateMemberRole = async (
   userId: string,
   organizationId: string,
-  role: string
+  role: MembershipRole
 ) => {
   return prisma.membership.update({
     where: {
