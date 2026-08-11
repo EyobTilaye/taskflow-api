@@ -4,6 +4,7 @@ import { ConflictError } from "../../shared/types/errors";
 import { logger } from "../../shared/utils/logger/logger";
 import slugify from "slugify";
 import { createAppError } from "../../shared/middleware/errorHandler";
+import * as userRepository from "../user/user.repository"
 
 //helper functions
 const excludeSensitiveData = (org: any): OrganizationResponse => {
@@ -54,7 +55,7 @@ export const getOrganizationById = async (id: string): Promise<any> => {
 };
 
 export const updateOrganization = async(id: string, userId: string, data: UpdateOrganizationInput): Promise<OrganizationResponse> =>{
-  const organization = repository.findById(id);
+  const organization = await repository.findById(id);
   if(!organization || organization.deletedAt){
     throw createAppError("Organization not found",404);
   }

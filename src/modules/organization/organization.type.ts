@@ -51,9 +51,8 @@ export interface MembershipResponse {
   user?: {
     id: string;
     email: string;
-    firstName: string;
-    lastName: string;
-    avatarUrl: string | null;
+    name: string;        
+    avatar: string | null; 
   };
 }
 
