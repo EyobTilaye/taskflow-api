@@ -231,10 +231,31 @@ Suggested split:
 - Session E: Slice 4 (ActivityLog + transactions).
 - Session F: integration tests + docs.
 
+## Session F — Integration tests (done)
+
+- Test DB: `taskflow_test`, derived from `DATABASE_URL` by
+  `src/__tests__/setup.ts` (vitest `setupFiles`), or explicit `TEST_DATABASE_URL`.
+  `helpers.ts` also asserts the URL before any suite runs, so a misconfigured
+  run refuses to touch the development database.
+- One-time setup:
+  `psql "<dev url>" -c 'CREATE DATABASE taskflow_test;'` then
+  `DATABASE_URL="<url with taskflow_test>" npx prisma migrate deploy`.
+- Suites in `src/__tests__/integration/`:
+  - `cross-tenant.test.ts` — Org B user gets 403 on every Org A org/project/task/activity
+    route; lists show only the caller's data; unknown ids 404.
+  - `rbac.test.ts` — full role matrix: admin/manager/member/guest/owner cases per
+    permission group (org, project, task, members).
+  - `occ.test.ts` — missing version 400, stale version 409 without overwrite,
+    parallel writers exactly one 200 + one 409, no lost update.
+  - `audit.test.ts` — one log per meaningful diff with `{from,to}`, no log for
+    rejected writes, forced failure rolls back change + log, delete logged
+    atomically, no mutation endpoints for logs.
+- `tsconfig.build.json` excludes `src/**/__tests__/**` so tests never ship in `dist`.
+
 ## Definition of done for Phase 1
 
-- `npm run typecheck`, `npm test`, `npm run build` all pass.
-- Integration tests prove cross-tenant denial, role matrix, `409` on stale write,
-  and atomic audit logging.
-- No endpoint trusts a tenant id without resolving membership.
-- `docs/system_design.md` updated with the concurrency and audit decisions.
+- [x] `npm run typecheck`, `npm test`, `npm run build` all pass.
+- [x] Integration tests prove cross-tenant denial, role matrix, `409` on stale write,
+      and atomic audit logging.
+- [x] No endpoint trusts a tenant id without resolving membership.
+- [x] `docs/system_design.md` updated with the concurrency and audit decisions.

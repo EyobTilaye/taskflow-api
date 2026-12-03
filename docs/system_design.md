@@ -762,3 +762,27 @@ apply extension resolution to it; use static imports instead.
   any mutation that needs documenting.
 
 See `docs/phase-1-plan.md` for the implementation contract.
+
+## Testing
+
+- `npm test` (Vitest) runs unit + integration suites. Integration tests never
+  touch the development database:
+  - `src/__tests__/setup.ts` (vitest `setupFiles`) loads `.env`, then rewrites
+    `DATABASE_URL` to `taskflow_test` (or uses `TEST_DATABASE_URL`) before any
+    app module is imported — required because `src/lib/prisma.ts` reads the
+    variable at import time and `dotenv` never overrides existing values.
+  - `helpers.ts#assertTestDatabase()` runs in every suite's `beforeAll` as a
+    second guard: if the URL is not the test database, the suite throws instead
+    of writing to dev data.
+- One-time test database setup:
+  ```bash
+  psql "<dev DATABASE_URL without query>" -c 'CREATE DATABASE taskflow_test;'
+  DATABASE_URL="<same url, db taskflow_test>" npx prisma migrate deploy
+  ```
+- Suites: `cross-tenant` (403 on every foreign route), `rbac` (role matrix per
+  permission group), `occ` (400/409/stale-write/parallel writers), `audit`
+  (one log per diff, rollback on forced failure, immutable log API).
+- Tests create uniquely-addressed users/orgs per case instead of truncating,
+  so suites stay independent.
+- `tsconfig.build.json` excludes `src/**/__tests__/**`; `dist` contains only
+  production code.
