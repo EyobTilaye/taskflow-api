@@ -28,6 +28,14 @@ export class ValidationError extends AppError {
 }
 
 
+export class BadRequestError extends AppError {
+  constructor(message: string = 'Bad request') {
+    super(message, 400);
+    this.name = 'BadRequestError';
+  }
+}
+
+
 export class AuthenticationError extends AppError {
   constructor(message: string = 'Not authenticated') {
     super(message, 401);
@@ -45,8 +53,11 @@ export class AuthorizationError extends AppError {
 
 
 export class NotFoundError extends AppError {
-  constructor(resource: string = 'Resource') {
-    super(`${resource} not found`, 404);
+  constructor(resourceOrMessage: string = 'Resource') {
+    const message = /not found/i.test(resourceOrMessage)
+      ? resourceOrMessage
+      : `${resourceOrMessage} not found`;
+    super(message, 404);
     this.name = 'NotFoundError';
   }
 }

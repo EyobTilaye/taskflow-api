@@ -2,18 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../utils/logger/logger';
 import { sendError } from '../utils/response';
-
-export const createAppError = (
-  message: string,
-  statusCode = 400,
-  errors: any[] = []
-) => {
-  const error = new Error(message) as any;
-  error.statusCode = statusCode;
-  error.errors = errors;
-  return error;
-};
-
 export const errorHandler = (
   err: any,
   req: Request,
@@ -51,7 +39,7 @@ export const errorHandler = (
   }
 
   // Default
-  const statusCode = process.env.NODE_ENV === 'production' ? 500 : 400;
+  const statusCode = 500;
   const message = process.env.NODE_ENV === 'production'
     ? 'Internal server error'
     : err.message;

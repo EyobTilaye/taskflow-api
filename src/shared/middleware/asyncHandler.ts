@@ -4,9 +4,6 @@ type AsyncFunction = (req: Request, res: Response, next: NextFunction) => Promis
 
 export const asyncHandler = (fn: AsyncFunction) => {
   return (req: Request, res: Response, next: NextFunction) => {
-    Promise.resolve(fn(req, res, next)).catch((error: unknown) => {
-      console.error('Async error:', error);
-      next(error);
-    });
+    Promise.resolve(fn(req, res, next)).catch(next);
   };
 };

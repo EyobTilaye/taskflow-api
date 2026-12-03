@@ -1,9 +1,8 @@
 import * as repository from "./organization.repository";
 import { OrganizationResponse,UpdateOrganizationInput,createOrganizationInput, InviteMemberInput, MembershipResponse} from "./organization.type";
-import { ConflictError } from "../../shared/types/errors";
+import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } from "../../shared/types/errors";
 import { logger } from "../../shared/utils/logger/logger";
 import slugify from "slugify";
-import { createAppError } from "../../shared/middleware/errorHandler";
 import * as userRepository from "../user/user.repository"
 import { MembershipRole } from "@prisma/client";
 
@@ -51,7 +50,8 @@ export const createOrganization = async(userId: string, data: createOrganization
 export const getOrganizationById = async (id: string): Promise<any> => {
   const organization = await repository.findById(id);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
   return organization;
 };
@@ -59,12 +59,12 @@ export const getOrganizationById = async (id: string): Promise<any> => {
 export const updateOrganization = async(id: string, userId: string, data: UpdateOrganizationInput): Promise<OrganizationResponse> =>{
   const organization = await repository.findById(id);
   if(!organization || organization.deletedAt){
-    throw createAppError("Organization not found",404);
+    throw new NotFoundError("Organization");
   }
 
   const membership = await repository.getUserRole(userId,id);
   if(!membership || !['OWNER','ADMIN'].includes(membership.role)){
-    throw createAppError("You dont have permission to update this organization", 403);
+    throw new AuthorizationError("You dont have permission to update this organization");
   }
    // If name is being updated, check slug
   if (data.name) {
@@ -72,7 +72,7 @@ export const updateOrganization = async(id: string, userId: string, data: Update
     if (newSlug !== organization.slug) {
       const existing = await repository.findBySlug(newSlug);
       if (existing && existing.id !== id) {
-        throw createAppError('Organization with this name already exists', 409);
+        throw new ConflictError('Organization with this name already exists');
       }
       data = { ...data, slug: newSlug } as any;
     }
@@ -88,12 +88,13 @@ export const updateOrganization = async(id: string, userId: string, data: Update
 export const deleteOrganization = async (id: string, userId: string): Promise<void> => {
   const organization = await repository.findById(id);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
 
   const membership = await repository.getUserRole(userId, id);
   if (!membership || membership.role !== 'OWNER') {
-    throw createAppError("Only the owner can delete this organization", 403);
+    throw new AuthorizationError("Only the owner can delete this organization");
   }
 
   await repository.update(id, { deletedAt: new Date() });
@@ -113,25 +114,26 @@ export const inviteMember = async (
   // Check if organization exists
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
 
   // Check if inviter has permission
   const inviterMembership = await repository.getUserRole(inviterId, organizationId);
   if (!inviterMembership || !['OWNER', 'ADMIN'].includes(inviterMembership.role)) {
-    throw createAppError("You don't have permission to invite members", 403);
+    throw new AuthorizationError("You don't have permission to invite members");
   }
 
   // Find user by email
   const user = await userRepository.findByEmail(data.email);
   if (!user) {
-    throw createAppError("User not found. Please ask them to register first.", 404);
+    throw new NotFoundError("User not found. Please ask them to register first.");
   }
 
   // Check if already a member
   const existingMembership = await repository.getUserRole(user.id, organizationId);
   if (existingMembership) {
-    throw createAppError("User is already a member of this organization", 409);
+    throw new ConflictError("User is already a member of this organization");
   }
 
   // Add member
@@ -149,7 +151,8 @@ export const inviteMember = async (
 export const getMembers = async (organizationId: string): Promise<MembershipResponse[]> => {
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
 
   return repository.getMembers(organizationId);
@@ -163,31 +166,32 @@ export const updateMemberRole = async (
 ): Promise<MembershipResponse> => {
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
 
   const adminMembership = await repository.getUserRole(adminId, organizationId);
   if (!adminMembership || !['OWNER', 'ADMIN'].includes(adminMembership.role)) {
-    throw createAppError("You don't have permission to update member roles", 403);
+    throw new AuthorizationError("You don't have permission to update member roles");
   }
 
   const targetMembership = await repository.getUserRole(userId, organizationId);
   if (!targetMembership) {
-    throw createAppError("User is not a member of this organization", 404);
+    throw new NotFoundError("User is not a member of this organization");
   }
 
   if (targetMembership.role === MembershipRole.OWNER) {
-    throw createAppError("Cannot change the role of the organization owner", 403);
+    throw new AuthorizationError("Cannot change the role of the organization owner");
   }
 
   const roleEnum = role as MembershipRole;
   
   if (!Object.values(MembershipRole).includes(roleEnum)) {
-    throw createAppError("Invalid role", 400);
+    throw new BadRequestError("Invalid role");
   }
 
   if (roleEnum === MembershipRole.ADMIN && adminMembership.role !== MembershipRole.OWNER) {
-    throw createAppError("Only the owner can make someone an admin", 403);
+    throw new AuthorizationError("Only the owner can make someone an admin");
   }
 
   const updated = await repository.updateMemberRole(userId, organizationId, roleEnum);
@@ -203,29 +207,30 @@ export const removeMember = async (
   // Check if organization exists
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
+
   }
 
   // Check if admin has permission
   const adminMembership = await repository.getUserRole(adminId, organizationId);
   if (!adminMembership || !['OWNER', 'ADMIN'].includes(adminMembership.role)) {
-    throw createAppError("You don't have permission to remove members", 403);
+    throw new AuthorizationError("You don't have permission to remove members");
   }
 
   // Check if target user is a member
   const targetMembership = await repository.getUserRole(userId, organizationId);
   if (!targetMembership) {
-    throw createAppError("User is not a member of this organization", 404);
+    throw new NotFoundError("User is not a member of this organization");
   }
 
   // Cannot remove owner
   if (targetMembership.role === 'OWNER') {
-    throw createAppError("Cannot remove the organization owner", 403);
+    throw new AuthorizationError("Cannot remove the organization owner");
   }
 
   // Admin cannot remove another admin (only owner can)
   if (targetMembership.role === 'ADMIN' && adminMembership.role !== 'OWNER') {
-    throw createAppError("Only the owner can remove an admin", 403);
+    throw new AuthorizationError("Only the owner can remove an admin");
   }
 
   await repository.removeMember(userId, organizationId);

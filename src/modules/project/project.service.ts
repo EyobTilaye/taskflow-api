@@ -6,7 +6,7 @@ import {
   ProjectResponse,
   ProjectListParams 
 } from './project.type';
-import { createAppError } from '../../shared/middleware/errorHandler';
+import { AuthorizationError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
 
 // Helper to generate project key from name
@@ -56,13 +56,13 @@ export const createProject = async (
   // Check if organization exists and user is a member
   const organization = await organizationRepository.findById(organizationId);
   if (!organization || organization.deletedAt) {
-    throw createAppError("Organization not found", 404);
+    throw new NotFoundError("Organization");
   }
 
   // Check if user is a member of the organization
   const membership = await organizationRepository.getUserRole(userId, organizationId);
   if (!membership) {
-    throw createAppError("You don't have permission to create projects in this organization", 403);
+    throw new AuthorizationError("You don't have permission to create projects in this organization");
   }
 
   // Generate project key if not provided
@@ -113,13 +113,13 @@ export const getProjectById = async (
 ): Promise<ProjectResponse> => {
   const project = await repository.findById(projectId);
   if (!project) {
-    throw createAppError("Project not found", 404);
+    throw new NotFoundError("Project");
   }
 
   // Check if user has access to the organization
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
   if (!membership) {
-    throw createAppError("You don't have access to this project", 403);
+    throw new AuthorizationError("You don't have access to this project");
   }
 
   return formatProjectResponse(project);
@@ -139,7 +139,7 @@ export const listProjects = async (
   // Check if user is a member of the organization
   const membership = await organizationRepository.getUserRole(userId, organizationId);
   if (!membership) {
-    throw createAppError("You don't have access to this organization", 403);
+    throw new AuthorizationError("You don't have access to this organization");
   }
 
   const page = params.page || 1;
@@ -171,13 +171,13 @@ export const updateProject = async (
 ): Promise<ProjectResponse> => {
   const project = await repository.findById(projectId);
   if (!project) {
-    throw createAppError("Project not found", 404);
+    throw new NotFoundError("Project");
   }
 
   // Check if user has permission (Owner or Admin of organization)
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
   if (!membership || !['OWNER', 'ADMIN', 'MANAGER'].includes(membership.role)) {
-    throw createAppError("You don't have permission to update this project", 403);
+    throw new AuthorizationError("You don't have permission to update this project");
   }
 
   // If name is being updated, check key uniqueness
@@ -214,13 +214,13 @@ export const archiveProject = async (
 ): Promise<void> => {
   const project = await repository.findById(projectId);
   if (!project) {
-    throw createAppError("Project not found", 404);
+    throw new NotFoundError("Project");
   }
 
   // Check if user has permission (Owner or Admin of organization)
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
   if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
-    throw createAppError("You don't have permission to archive this project", 403);
+    throw new AuthorizationError("You don't have permission to archive this project");
   }
 
   await repository.softDelete(projectId);
@@ -233,13 +233,13 @@ export const restoreProject = async (
 ): Promise<ProjectResponse> => {
   const project = await repository.restore(projectId);
   if (!project) {
-    throw createAppError("Project not found", 404);
+    throw new NotFoundError("Project");
   }
 
   // Check if user has permission (Owner or Admin of organization)
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
   if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
-    throw createAppError("You don't have permission to restore this project", 403);
+    throw new AuthorizationError("You don't have permission to restore this project");
   }
 
   logger.info(`Project restored: ${project.name} (${project.key}) by user ${userId}`);
@@ -253,7 +253,7 @@ export const getProjectStats = async (
   // Check if user is a member
   const membership = await organizationRepository.getUserRole(userId, organizationId);
   if (!membership) {
-    throw createAppError("You don't have access to this organization", 403);
+    throw new AuthorizationError("You don't have access to this organization");
   }
 
   const stats = await repository.getProjectStats(organizationId);

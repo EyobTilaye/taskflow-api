@@ -8,7 +8,7 @@ import {
   UpdateUserDto, 
   UserQueryDto 
 } from './user.dto';
-import { createAppError } from '../../shared/middleware/errorHandler';
+import { AuthenticationError, AuthorizationError, BadRequestError } from '../../shared/types/errors';
 
 const getParam = (param: string | string[]): string => {
   if (Array.isArray(param)) {
@@ -57,7 +57,7 @@ export const getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Re
   const userId = req.user?.userId;
   
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   const user = await userService.getUserById(userId);
@@ -91,11 +91,11 @@ export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
   // 2. Check if user is updating their own profile
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only update your own profile', 403);
+    throw new AuthorizationError('You can only update your own profile');
   }
 
   // 3. Get update data from request body
@@ -123,11 +123,11 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
   // 2. Check if user is deleting their own account
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only delete your own account', 403);
+    throw new AuthorizationError('You can only delete your own account');
   }
 
   // 3. Call service to delete user
@@ -173,7 +173,7 @@ export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: R
   const userId = req.user?.userId;
 
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   // 2. Call service to verify email
@@ -200,18 +200,18 @@ export const updateAvatar = asyncHandler(async (req: AuthenticatedRequest, res: 
 
   // 2. Check if user is updating their own avatar
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only update your own avatar', 403);
+    throw new AuthorizationError('You can only update your own avatar');
   }
 
   // 3. Get avatar URL from request body
   const { avatar } = req.body;
 
   if (avatar === undefined) {
-    throw createAppError('Avatar URL is required', 400);
+    throw new BadRequestError('Avatar URL is required');
   }
 
   // 4. Call service to update avatar

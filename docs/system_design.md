@@ -717,6 +717,17 @@ apply extension resolution to it; use static imports instead.
   resolves collisions by suffixing a counter, but the database is the final
   guard against race conditions.
 
+## Error Handling
+
+- There is a single Express error-handling middleware:
+  `src/shared/middleware/errorHandler.ts`, mounted last in `src/app.ts`.
+- Operational errors are represented by `AppError` subclasses in
+  `src/shared/types/errors.ts` (`BadRequestError`, `ValidationError`,
+  `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`,
+  `DatabaseError`). Do not add parallel factories; throw the appropriate class.
+- Unknown/unexpected errors return 500 (message hidden in production). Zod and
+  Prisma P2002/P2025 are normalized by the same handler.
+
 ## Deferred to their own slices
 
 - Optimistic concurrency: `Task.version` and `409 Conflict` on stale writes.
