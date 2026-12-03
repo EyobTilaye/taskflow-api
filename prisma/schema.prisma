@@ -139,6 +139,7 @@ model Task {
   dueDate         DateTime?
   estimatedHours  Float?
   actualHours     Float?
+  version         Int            @default(1)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   deletedAt       DateTime?
