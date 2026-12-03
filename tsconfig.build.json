@@ -8,5 +8,6 @@
     "sourceMap": false,
     "composite": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/__tests__/**"]
 }

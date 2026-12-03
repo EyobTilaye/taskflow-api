@@ -1,0 +1,123 @@
+import request from 'supertest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { app } from '../../app';
+import {
+  assertTestDatabase,
+  createOrganization,
+  createProject,
+  createTask,
+  registerAndLogin,
+  TestUser,
+} from './helpers';
+
+/**
+ * Goal #1 of Phase 1: a user in Org A can never read or mutate Org B data.
+ * Every denial must come from the tenant middleware (403), not handler code.
+ */
+describe('cross-tenant isolation', () => {
+  let alice: TestUser;
+  let bob: TestUser;
+  let orgA: string;
+  let projectA: string;
+  let taskA: string;
+  let orgB: string;
+
+  beforeAll(async () => {
+    assertTestDatabase();
+    alice = await registerAndLogin('Alice');
+    bob = await registerAndLogin('Bob');
+    orgA = await createOrganization(alice.token, `Org A ${Date.now()}`);
+    projectA = await createProject(alice.token, orgA, 'Project A');
+    taskA = await createTask(alice.token, projectA, 'Task A');
+    orgB = await createOrganization(bob.token, `Org B ${Date.now()}`);
+  });
+
+  const asBob = (req: request.Test) => req.set('authorization', `Bearer ${bob.token}`);
+
+  it('denies all organization routes to a non-member with 403', async () => {
+    const cases: Array<[string, string, unknown?]> = [
+      ['get', `/api/organization/${orgA}`],
+      ['put', `/api/organization/${orgA}`, { description: 'stolen' }],
+      ['delete', `/api/organization/${orgA}`],
+      ['get', `/api/organization/${orgA}/members`],
+      ['get', `/api/organization/${orgA}/role`],
+      ['post', `/api/organization/${orgA}/members`, { email: 'x@example.com' }],
+      ['put', `/api/organization/${orgA}/members/${alice.id}/role`, { role: 'ADMIN' }],
+      ['delete', `/api/organization/${orgA}/members/${alice.id}`],
+    ];
+
+    for (const [method, path, body] of cases) {
+      const req = (request(app) as any)[method](path);
+      const res = await asBob(body ? req.send(body) : req);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+      expect(res.body.success).toBe(false);
+    }
+  });
+
+  it('denies all project routes to a non-member with 403', async () => {
+    const cases: Array<[string, string, unknown?]> = [
+      ['get', `/api/organizations/${orgA}/projects`],
+      ['post', `/api/organizations/${orgA}/projects`, { name: 'intruder project' }],
+      ['get', `/api/organizations/${orgA}/projects/stats`],
+      ['get', `/api/projects/${projectA}`],
+      ['put', `/api/projects/${projectA}`, { description: 'stolen' }],
+      ['delete', `/api/projects/${projectA}`],
+      ['post', `/api/projects/${projectA}/restore`],
+    ];
+
+    for (const [method, path, body] of cases) {
+      const req = (request(app) as any)[method](path);
+      const res = await asBob(body ? req.send(body) : req);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+    }
+  });
+
+  it('denies all task routes to a non-member with 403', async () => {
+    const cases: Array<[string, string, unknown?]> = [
+      ['get', `/api/v1/projects/${projectA}/tasks`],
+      ['post', `/api/v1/projects/${projectA}/tasks`, { title: 'intruder task' }],
+      ['get', `/api/v1/tasks/${taskA}`],
+      ['put', `/api/v1/tasks/${taskA}`, { title: 'stolen', version: 1 }],
+      ['patch', `/api/v1/tasks/${taskA}`, { title: 'stolen', version: 1 }],
+      ['delete', `/api/v1/tasks/${taskA}`],
+    ];
+
+    for (const [method, path, body] of cases) {
+      const req = (request(app) as any)[method](path);
+      const res = await asBob(body ? req.send(body) : req);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+    }
+  });
+
+  it('denies the activity log of another tenant with 403', async () => {
+    const res = await asBob(request(app).get(`/api/v1/organizations/${orgA}/activity`));
+    expect(res.status).toBe(403);
+  });
+
+  it('lists only the caller’s own organizations and projects', async () => {
+    const orgs = await asBob(request(app).get('/api/organization'));
+    expect(orgs.status).toBe(200);
+    const orgIds = orgs.body.data.map((o: { id: string }) => o.id);
+    expect(orgIds).toContain(orgB);
+    expect(orgIds).not.toContain(orgA);
+
+    const projects = await asBob(request(app).get(`/api/organizations/${orgB}/projects`));
+    expect(projects.status).toBe(200);
+    const projectIds = projects.body.data.projects.map((p: { id: string }) => p.id);
+    expect(projectIds).not.toContain(projectA);
+  });
+
+  it('returns 404 (not data) for unknown ids inside the caller’s own tenant scope', async () => {
+    const unknown = randomUUID();
+    const project = await request(app)
+      .get(`/api/projects/${unknown}`)
+      .set('authorization', `Bearer ${alice.token}`);
+    expect(project.status).toBe(404);
+
+    const org = await request(app)
+      .get(`/api/organization/${unknown}`)
+      .set('authorization', `Bearer ${alice.token}`);
+    expect(org.status).toBe(404);
+  });
+});
