@@ -8,8 +8,19 @@ export const validate = (schema: ZodType, target: 'body' | 'query' | 'params' = 
       // Parse the data
       const validatedData = await schema.parseAsync(req[target]);
 
-      // Replace with validated data (sanitized)
-      req[target] = validatedData;
+      // Replace with validated data (sanitized).
+      // Express 5 defines req.query as a getter on the prototype, so a plain
+      // assignment throws; shadow it with an own property instead.
+      if (target === 'query') {
+        Object.defineProperty(req, 'query', {
+          value: validatedData,
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
+      } else {
+        req[target] = validatedData;
+      }
 
       next();
     } catch (error: unknown) {
