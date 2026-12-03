@@ -59,6 +59,7 @@ model User {
   assignedTasks   Task[]        @relation("AssignedTasks")
   comments        Comment[]
   createdProjects Project[]     @relation("CreatedProjects")
+  activityLogs    ActivityLog[] @relation("ActivityActor")
 
   @@map("users")
 }
@@ -76,6 +77,7 @@ model Organization {
   // Relationships
   memberships   Membership[]
   projects      Project[]
+  activityLogs  ActivityLog[]
 
   @@index([slug])
   @@map("organizations")
@@ -174,4 +176,22 @@ model Comment {
 
   @@index([taskId])
   @@map("comments")
+}
+model ActivityLog {
+  id             String   @id @default(uuid())
+  organizationId String
+  actorId        String
+  entityType     String   // "task" | "project" | "membership"
+  entityId       String
+  action         String   // "task.status_changed", "task.assigned", ...
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  // Relationships
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          User         @relation("ActivityActor", fields: [actorId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
 }
