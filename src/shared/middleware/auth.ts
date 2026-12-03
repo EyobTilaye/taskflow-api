@@ -2,17 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../../modules/auth/auth.service';
 import { AuthenticationError } from '../types/errors';
 import { logger } from '../utils/logger/logger';
-import { TokenPayload } from '../../modules/auth/auth.types';
-
-// Extend Express Request type
-declare global {
-  namespace Express {
-    interface Request {
-      user?: TokenPayload;
-    }
-  }
-}
-
 
 const extractToken = (req: Request): string | null => {
   const authHeader = req.headers.authorization;
@@ -33,7 +22,7 @@ const extractToken = (req: Request): string | null => {
  * Authentication middleware
  * Verifies JWT token and attaches user to request
  */
-export const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const authenticate = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
   try {
     // Extract token
     const token = extractToken(req);
@@ -65,7 +54,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
  * Optional authentication middleware
  * Does not throw error if no token provided
  */
-export const optionalAuthenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const optionalAuthenticate = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
   try {
     const token = extractToken(req);
     if (token) {
@@ -82,32 +71,6 @@ export const optionalAuthenticate = async (req: Request, res: Response, next: Ne
 };
 
 /**
- * Role-based authorization middleware
- * Checks if user has required role(s)
+ * Authorization is handled by the tenant layer:
+ * see src/shared/middleware/tenant.ts (requireOrgMembership + requirePermission).
  */
-export const requireRoles = (allowedRoles: string[]) => {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      throw new AuthenticationError('Not authenticated');
-    }
-
-    // This will be expanded when we add roles
-    // For now, just allow all authenticated users
-    next();
-  };
-};
-
-/**
- * Permission middleware (for future use with roles)
- */
-export const requirePermission = (permission: string) => {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      throw new AuthenticationError('Not authenticated');
-    }
-
-    // TODO: Check permissions based on user's roles
-    // For now, allow all authenticated users
-    next();
-  };
-};

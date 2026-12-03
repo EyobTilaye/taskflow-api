@@ -14,7 +14,7 @@ export const createOrganizationHandler = asyncHandler(async (req: Request,res: R
   const organization = await organizationService.createOrganization(userId,data);
 
   
-  sendSuccess(res,organization,'Create Organization - WIP');
+  sendSuccess(res, organization, 'Organization created successfully', 201);
 });
 
 
@@ -36,8 +36,7 @@ export const getOrganization = asyncHandler(
 export const updateOrganization = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params as {id: string};
-    const userId = (req as any).user?.userId;
-    console.log("userId: "+ userId)
+    const userId = req.user!.userId;
     const data = req.body as any;
 
     const organization = await organizationService.updateOrganization(id,userId,data);
@@ -49,7 +48,7 @@ export const updateOrganization = asyncHandler(
 export const deleteOrganization = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params as {id: string};
-    const userId = (req as any).user?.userId;
+    const userId = req.user!.userId;
 
     await organizationService.deleteOrganization(id, userId);
     

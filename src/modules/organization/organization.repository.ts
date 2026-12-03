@@ -69,7 +69,6 @@ export const addMember = async(data: {
 };
 
 export const getUserRole = async(userId: string,organizationId: string) =>{
-  console.log("userId: "+userId);
   return prisma.membership.findUnique({
     where: {
         userId_organizationId: {
