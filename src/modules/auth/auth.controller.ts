@@ -52,7 +52,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
  * Logout controller
  * POST /auth/logout
  */
-export const logout = asyncHandler(async (req: Request, res: Response) => {
+export const logout = asyncHandler(async (_req: Request, res: Response) => {
   // TODO: Invalidate refresh token (if stored in database)
   
   sendSuccess(res, null, 'Logout successful');

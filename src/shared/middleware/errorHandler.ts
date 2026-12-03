@@ -15,10 +15,10 @@ export const createAppError = (
 };
 
 export const errorHandler = (
-  err: any,  
+  err: any,
   req: Request,
   res: Response,
-  next: NextFunction      
+  _next: NextFunction
 ) => {
   logger.error(err.message, {
     stack: err.stack,

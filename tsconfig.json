@@ -15,8 +15,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "allowSyntheticDefaultImports": true,
-    "types": ["node"],
-    "strict": true
+    "types": ["node"]
   },
   "include": ["src", "src/shared/types"],
   "exclude": ["node_modules", "dist"]

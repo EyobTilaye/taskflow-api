@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import * as userService from './user.service';
-import { sendSuccess, sendError } from '../../shared/utils/response';
+import { sendSuccess } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { 
   RegisterUserDto, 
@@ -9,6 +9,13 @@ import {
   UserQueryDto 
 } from './user.dto';
 import { createAppError } from '../../shared/middleware/errorHandler';
+
+const getParam = (param: string | string[]): string => {
+  if (Array.isArray(param)) {
+    return param[0];
+  }
+  return param;
+};
 
 // Type for authenticated request (will be extended later)
 interface AuthenticatedRequest extends Request {
@@ -61,7 +68,7 @@ export const getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
 export const getUserById = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   
-  const { id } = req.params;
+  const id = getParam(req.params.id);
 
   const user = await userService.getUserById(id);
 
@@ -79,7 +86,7 @@ export const getUserById = asyncHandler(async (req: AuthenticatedRequest, res: R
  */
 export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is updating their own profile
@@ -111,7 +118,7 @@ export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
  */
 export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is deleting their own account
@@ -140,7 +147,7 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
  */
 export const listUsers = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get query parameters
-  const { page, limit, search, isVerified } = req.query as UserQueryDto;
+  const { page, limit, search, isVerified } = req.query as unknown as UserQueryDto;
 
   // 2. Call service to list users
   const result = await userService.listUsers({
@@ -188,7 +195,7 @@ export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: R
  */
 export const updateAvatar = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is updating their own avatar

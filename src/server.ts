@@ -1,10 +1,16 @@
-import { createApp } from './app';
+import { app } from './app';
+import { prisma } from './lib/prisma';
 import { logger } from './shared/utils/logger/logger';
 import { config } from './config/env';
 
 // Graceful shutdown
-const gracefulShutdown = async () => {
-  logger.info('Shutting down gracefully...');
+const gracefulShutdown = async (signal: string) => {
+  logger.info(`Received ${signal}. Shutting down gracefully...`);
+  try {
+    await prisma.$disconnect();
+  } catch (error) {
+    logger.error('Error during shutdown:', error);
+  }
   process.exit(0);
 };
 
@@ -18,11 +24,10 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
-process.on('SIGTERM', gracefulShutdown);
-process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
 
 // Start server
-const app = createApp();
 const port = config.port;
 
 app.listen(port, () => {

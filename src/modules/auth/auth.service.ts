@@ -17,13 +17,13 @@ export const generateTokens = (user: UserResponse): AuthTokens => {
   const accessToken = jwt.sign(
     payload,
     config.jwt.accessSecret,
-    { expiresIn: config.jwt.accessExpiry }
+    { expiresIn: config.jwt.accessExpiry as jwt.SignOptions['expiresIn'] }
   );
 
   const refreshToken = jwt.sign(
     payload,
     config.jwt.refreshSecret,
-    { expiresIn: config.jwt.refreshExpiry }
+    { expiresIn: config.jwt.refreshExpiry as jwt.SignOptions['expiresIn'] }
   );
 
   return { accessToken, refreshToken };
@@ -87,7 +87,7 @@ export const refreshAccessToken = async (refreshToken: string): Promise<{ access
   const accessToken = jwt.sign(
     newPayload,
     config.jwt.accessSecret,
-    { expiresIn: config.jwt.accessExpiry }
+    { expiresIn: config.jwt.accessExpiry as jwt.SignOptions['expiresIn'] }
   );
 
   logger.info(`Token refreshed for user: ${user.email}`, {
