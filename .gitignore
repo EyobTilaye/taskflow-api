@@ -16,3 +16,5 @@ coverage/
 .windsurf/
 .prisma/
 /src/generated/prisma
+package.json.backup
+skills-lock.json
