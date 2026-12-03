@@ -101,7 +101,11 @@ Build `src/modules/task/` following the project module pattern:
 - Cross-tenant access blocked by middleware, not controller code.
 - Pagination response shape matches the rest of the API (pick one envelope and reuse).
 
-## Slice 3 — Optimistic concurrency
+## Slice 3 — Optimistic concurrency (done)
+
+Schema/migration `20261203120000_add_task_version` applied; DTO requires
+`version`; `updateWithVersion` conditional update; verified with sequential and
+parallel smoke tests (one 200 + one 409, no lost update).
 
 ### Schema
 

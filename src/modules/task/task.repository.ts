@@ -1,5 +1,8 @@
 import { Prisma, Task, TaskPriority, TaskStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { ConflictError, NotFoundError } from '../../shared/types/errors';
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 
 const taskInclude = {
   assignee: {
@@ -99,12 +102,37 @@ export const findByProject = async (
   return { tasks, total };
 };
 
-export const update = async (id: string, data: Prisma.TaskUpdateInput): Promise<Task> => {
-  return prisma.task.update({
-    where: { id },
-    data,
+export const updateWithVersion = async (
+  db: DbClient,
+  id: string,
+  expectedVersion: number,
+  data: Prisma.TaskUpdateInput,
+): Promise<Task> => {
+  const result = await db.task.updateMany({
+    where: { id, version: expectedVersion, deletedAt: null },
+    data: { ...data, version: { increment: 1 } },
+  });
+
+  if (result.count === 0) {
+    const current = await db.task.findFirst({ where: { id }, select: { id: true, version: true, deletedAt: true } });
+    if (!current || current.deletedAt) {
+      throw new NotFoundError('Task');
+    }
+    throw new ConflictError(
+      `Task was modified by someone else. Current version: ${current.version}`,
+    );
+  }
+
+  const updated = await db.task.findFirst({
+    where: { id, deletedAt: null },
     include: taskInclude,
   });
+
+  if (!updated) {
+    throw new NotFoundError('Task');
+  }
+
+  return updated;
 };
 
 export const softDelete = async (id: string): Promise<Task> => {

@@ -728,9 +728,23 @@ apply extension resolution to it; use static imports instead.
 - Unknown/unexpected errors return 500 (message hidden in production). Zod and
   Prisma P2002/P2025 are normalized by the same handler.
 
+## Optimistic Concurrency (Task)
+
+- `Task.version Int @default(1)` (migration `20261203120000_add_task_version`).
+- `GET` responses include `version`; `PATCH`/`PUT` bodies must include `version`
+  (`400` if missing or if no other field is provided).
+- Updates go through `taskRepository.updateWithVersion`, a single conditional
+  `updateMany({ where: { id, version, deletedAt: null }, data: { ...patch,
+  version: { increment: 1 } } })`. If `count === 0` the handler distinguishes
+  deleted/missing (`404`) from a stale write (`409` with the current version).
+- No automatic retry: the client reloads on `409`. The conditional update is the
+  authoritative guard; the pre-read in the service is only for permission and
+  status-transition checks.
+- The repository accepts `Prisma.TransactionClient | PrismaClient`, so Slice 4
+  can compose it inside `prisma.$transaction`.
+
 ## Deferred to their own slices
 
-- Optimistic concurrency: `Task.version` and `409 Conflict` on stale writes.
 - Immutable `ActivityLog` written inside `prisma.$transaction` with each task
   state change.
 

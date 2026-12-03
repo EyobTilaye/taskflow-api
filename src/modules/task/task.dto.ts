@@ -27,9 +27,10 @@ export const updateTaskSchema = z
       .optional(),
     estimatedHours: z.number().min(0, 'Estimated hours must be >= 0').nullable().optional(),
     actualHours: z.number().min(0, 'Actual hours must be >= 0').nullable().optional(),
+    version: z.number().int().min(1, 'Version is required'),
   })
-  .refine((data) => Object.keys(data).length > 0, {
-    message: 'At least one field must be provided',
+  .refine((data) => Object.keys(data).some((key) => key !== 'version'), {
+    message: 'At least one field to update must be provided',
   });
 
 export const taskListSchema = z.object({

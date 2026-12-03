@@ -83,6 +83,8 @@ A task stores:
 - Status
 - Priority
 - Due date
+- Version (`version`, starts at 1) for optimistic concurrency: updates must
+  send the version they read, and stale writes are rejected with `409`.
 
 Tasks belong to exactly one project.
 

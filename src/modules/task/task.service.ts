@@ -1,4 +1,5 @@
 import { MembershipRole, TaskPriority, TaskStatus } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
 import * as repository from './task.repository';
 import * as projectRepository from '../project/project.repository';
 import * as organizationRepository from '../organization/organization.repository';
@@ -134,8 +135,9 @@ export const updateTask = async (
     assertStatusTransition(task.status, data.status);
   }
 
-  const updated = await repository.update(taskId, data as any);
-  logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(data) });
+  const { version: expectedVersion, ...patch } = data;
+  const updated = await repository.updateWithVersion(prisma, taskId, expectedVersion, patch as any);
+  logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(patch) });
   return toTaskResponse(updated);
 };
 

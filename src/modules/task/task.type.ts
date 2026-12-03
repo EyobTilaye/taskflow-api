@@ -12,6 +12,7 @@ export interface Task {
   dueDate: Date | null;
   estimatedHours: number | null;
   actualHours: number | null;
+  version: number;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -37,6 +38,7 @@ export interface UpdateTaskInput {
   dueDate?: Date | null;
   estimatedHours?: number | null;
   actualHours?: number | null;
+  version: number;
 }
 
 export interface TaskListParams {
@@ -60,6 +62,7 @@ export interface TaskResponse {
   dueDate: Date | null;
   estimatedHours: number | null;
   actualHours: number | null;
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }
