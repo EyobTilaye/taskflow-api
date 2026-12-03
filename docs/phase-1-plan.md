@@ -148,7 +148,14 @@ if (result.count === 0) {
 - Stale version never overwrites newer data.
 - Missing version returns `400`.
 
-## Slice 4 — ActivityLog in transactions
+## Slice 4 — ActivityLog in transactions (done)
+
+Migration `20261203130000_add_activity_logs`; append-only repository; task
+update/delete wrapped in `prisma.$transaction` with one log per meaningful
+diff; read-only `GET /api/v1/organizations/:organizationId/activity`.
+Verified: rollback on forced failure, exactly one log per change, no
+mutation endpoints. Also fixed `validate` for Express 5's getter-only
+`req.query` (was a 500 on every query-validated route).
 
 ### Schema
 

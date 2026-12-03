@@ -743,9 +743,22 @@ apply extension resolution to it; use static imports instead.
 - The repository accepts `Prisma.TransactionClient | PrismaClient`, so Slice 4
   can compose it inside `prisma.$transaction`.
 
-## Deferred to their own slices
+## Audit Log (ActivityLog)
 
-- Immutable `ActivityLog` written inside `prisma.$transaction` with each task
-  state change.
+- `activity_logs` table: append-only rows with `organizationId`, `actorId`,
+  `entityType`, `entityId`, `action`, `metadata` (JSON), `createdAt`. No
+  `updatedAt`/`deletedAt` — immutable.
+- The repository (`src/modules/activity/activity.repository.ts`) exposes only
+  `record` and read methods. There are no update/delete methods, and the API
+  exposes only `GET /api/v1/organizations/:organizationId/activity`
+  (membership required); write attempts on that path 404.
+- Every meaningful task diff (status, assignee, priority, due date, delete)
+  writes one log row inside the same `prisma.$transaction` as the mutation, so
+  a failed mutation (including `409` from OCC) rolls back its logs — no orphan
+  audit rows. Permission and transition checks run before the transaction.
+- Actions: `task.status_changed`, `task.assigned`, `task.priority_changed`,
+  `task.due_date_changed`, `task.deleted`, each with `{ from, to }` metadata.
+- The audit repository accepts `Prisma.TransactionClient`, so it composes with
+  any mutation that needs documenting.
 
 See `docs/phase-1-plan.md` for the implementation contract.

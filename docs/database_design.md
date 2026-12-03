@@ -256,6 +256,29 @@ Indexes:
 
 ---
 
+## ActivityLog
+
+Immutable audit trail. One row per meaningful change, written in the same
+transaction as the mutation it records.
+
+Stores:
+
+- Organization (tenant scope)
+- Actor (who did it)
+- Entity type + id (`task` | `project` | `membership`)
+- Action (e.g. `task.status_changed`)
+- Metadata (JSON: `{ from, to }` and similar)
+- Timestamp
+
+No `updatedAt`, no `deletedAt`. Never updated or deleted by the application.
+
+Indexes:
+
+- (organizationId, createdAt)
+- (entityType, entityId)
+
+---
+
 # Deletion Strategy
 
 ## Soft Delete
