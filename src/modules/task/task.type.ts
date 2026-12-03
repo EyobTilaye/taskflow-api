@@ -1,0 +1,65 @@
+import { TaskPriority, TaskStatus } from '@prisma/client';
+
+export interface Task {
+  id: string;
+  projectId: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  creatorId: string;
+  assigneeId: string | null;
+  dueDate: Date | null;
+  estimatedHours: number | null;
+  actualHours: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: Date;
+  estimatedHours?: number;
+  actualHours?: number;
+}
+
+export interface UpdateTaskInput {
+  title?: string;
+  description?: string | null;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: Date | null;
+  estimatedHours?: number | null;
+  actualHours?: number | null;
+}
+
+export interface TaskListParams {
+  page?: number;
+  limit?: number;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assigneeId?: string;
+  search?: string;
+}
+
+export interface TaskResponse {
+  id: string;
+  projectId: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  creatorId: string;
+  assigneeId: string | null;
+  dueDate: Date | null;
+  estimatedHours: number | null;
+  actualHours: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

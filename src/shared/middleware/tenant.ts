@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import * as orgRepository from '../../modules/organization/organization.repository';
 import * as projectRepository from '../../modules/project/project.repository';
+import * as taskRepository from '../../modules/task/task.repository';
 import { AuthorizationError, NotFoundError } from '../types/errors';
 import { Permission, can } from '../auth/permissions';
 
@@ -67,8 +68,8 @@ export const requireOrgMembership = (param: string = 'id') => {
 };
 
 /**
- * Resolves the caller's membership using a project id in `req.params.id`.
- * Loads the project, derives its organization, then verifies membership.
+ * Resolves the caller's membership using a project id in route params.
+ * Accepts `:projectId` or `:id` for compatibility with project- and task-scoped routes.
  */
 export const resolveProjectTenant = async (
   req: Request,
@@ -77,11 +78,34 @@ export const resolveProjectTenant = async (
 ): Promise<void> => {
   try {
     const userId = requireUserId(req);
-    const project = await projectRepository.findById(getParam(req.params.id));
+    const projectId = getParam(req.params.projectId) || getParam(req.params.id);
+    const project = await projectRepository.findById(projectId);
     if (!project) {
       throw new NotFoundError('Project');
     }
     await checkMembership(req, userId, project.organizationId);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Resolves the caller's membership using a task id in `req.params.id`.
+ * Loads task -> project -> organization, then verifies membership.
+ */
+export const resolveTaskTenant = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const userId = requireUserId(req);
+    const task = await taskRepository.findByIdWithProject(getParam(req.params.id));
+    if (!task || !task.project || task.project.deletedAt) {
+      throw new NotFoundError('Task');
+    }
+    await checkMembership(req, userId, task.project.organizationId);
     next();
   } catch (error) {
     next(error);
