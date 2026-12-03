@@ -54,10 +54,11 @@ model User {
   updatedAt     DateTime      @updatedAt
 
   // Relationships
-  memberships   Membership[]
-  createdTasks  Task[]        @relation("CreatedTasks")
-  assignedTasks Task[]        @relation("AssignedTasks")
-  comments      Comment[]
+  memberships     Membership[]
+  createdTasks    Task[]        @relation("CreatedTasks")
+  assignedTasks   Task[]        @relation("AssignedTasks")
+  comments        Comment[]
+  createdProjects Project[]     @relation("CreatedProjects")
 
   @@map("users")
 }
@@ -109,14 +110,18 @@ model Project {
   status         ProjectStatus  @default(ACTIVE)
   startDate      DateTime?
   endDate        DateTime?
+  settings       Json           @default("{}")
+  createdBy      String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
 
   // Relationships
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator        User?          @relation("CreatedProjects", fields: [createdBy], references: [id], onDelete: SetNull)
   tasks          Task[]
 
+  @@unique([organizationId, key])
   @@index([organizationId])
   @@index([status])
   @@map("projects")

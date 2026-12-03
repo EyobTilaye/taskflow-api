@@ -1,5 +1,5 @@
 import { prisma } from '../../lib/prisma';
-import { Project, ProjectStatus } from '@prisma/client';
+import { Prisma, Project, ProjectStatus } from '@prisma/client';
 
 export const create = async (data: {
   organizationId: string;
@@ -121,7 +121,7 @@ export const findByOrganization = async (
   return { projects, total };
 };
 
-export const update = async (id: string, data: Partial<Project>): Promise<Project> => {
+export const update = async (id: string, data: Prisma.ProjectUpdateInput): Promise<Project> => {
   return prisma.project.update({
     where: { id },
     data,

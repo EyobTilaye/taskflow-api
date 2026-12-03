@@ -21,7 +21,7 @@ export const createProjectSchema = z.object({
     .datetime()
     .transform(str => new Date(str))
     .optional(),
-  settings: z.any().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const updateProjectSchema = z.object({
@@ -46,7 +46,7 @@ export const updateProjectSchema = z.object({
     .datetime()
     .transform(str => new Date(str))
     .optional(),
-  settings: z.any().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 
 

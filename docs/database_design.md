@@ -60,6 +60,16 @@ Represents a collection of tasks.
 
 Every project belongs to one organization.
 
+Stores:
+
+- Name and tenant-scoped key
+- Status and schedule
+- Flexible settings (JSON, defaults to `{}`)
+- Creator (`createdBy`, nullable for legacy rows)
+
+A project key is unique within its organization, enforced by the database
+(`UNIQUE (organizationId, key)`), not only by application logic.
+
 ---
 
 ## Task
@@ -224,6 +234,10 @@ Indexes:
 
 - organizationId
 - status
+
+Unique:
+
+- (organizationId, key)
 
 ---
 

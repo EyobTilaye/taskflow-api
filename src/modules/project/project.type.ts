@@ -10,6 +10,7 @@ export interface Project {
   startDate: Date | null;
   endDate: Date | null;
   settings: any | null;
+  createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -44,6 +45,7 @@ export interface ProjectResponse {
   startDate: Date | null;
   endDate: Date | null;
   settings: any | null;
+  createdBy: string | null;
   taskCount?: number;
   memberCount?: number;
   createdAt: Date;

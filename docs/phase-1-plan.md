@@ -15,7 +15,7 @@ Make TaskFlow correct under real multi-tenant and concurrent use:
 ## Current reality / dependencies
 
 - `Task` model exists, but there is **no task module** yet (no controller/service/repository/dto/routes).
-- `project` module is untracked in git and references fields that do not exist in the schema (`settings`, `createdBy`).
+- `project` module references `settings` and `createdBy`; these were added to the schema and migration `20261203110500_add_project_settings_creator` (resolved).
 - `requireRoles` / `requirePermission` in `src/shared/middleware/auth.ts` are **no-ops**.
 - Routes currently mount inconsistently (`/api/users`, `/api/organization`, `api/...`).
 - Build/typecheck/test are red (see review). Fix these before Phase 1 work.
@@ -92,7 +92,8 @@ Build `src/modules/task/` following the project module pattern:
 - Routes under `/api/v1/projects/:projectId/tasks` and `/api/v1/tasks/:id`.
 - Enforce `task:*` permissions via tenant middleware.
 - Soft delete only; list filters: status, priority, assigneeId, search, pagination.
-- Fix schema first: decide whether Project keeps `settings` / `createdBy`; add migration.
+- Project schema alignment is done: `settings`, `createdBy`, and
+  `@@unique([organizationId, key])` are in the schema with a migration.
 
 ### Acceptance
 
