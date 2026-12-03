@@ -10,6 +10,7 @@ import {
   changePassword,
 } from './auth.service';
 import { logger } from '../../shared/utils/logger/logger';
+import { getUserById } from '../user/user.service';
 
 /**
  * Login controller
@@ -70,9 +71,6 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
     throw new AuthenticationError('Not authenticated');
   }
 
-  // Get full user details from service (using user service)
-  // We'll import from user service
-  const { getUserById } = await import('../user/user.service');
   const userDetails = await getUserById(user.userId);
 
   sendSuccess(res, userDetails, 'User profile retrieved');

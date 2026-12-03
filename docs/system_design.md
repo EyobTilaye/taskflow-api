@@ -691,3 +691,36 @@ A feature is complete only when:
 - Documentation updated
 - Code reviewed
 - Merged into main
+
+---
+
+# 25. Implementation Decisions (Phase 1)
+
+## Runtime Module System
+
+The project compiles TypeScript to **CommonJS** using
+`module: NodeNext` + `moduleResolution: NodeNext` (no `"type": "module"` in
+`package.json`). This keeps extensionless relative imports valid and lets
+`npm run build && npm start` run `dist/server.js` directly with Node.
+
+Full ESM (requiring `.js` extensions on every relative import) is intentionally
+deferred. Dynamic `import()` of local modules is avoided because Node does not
+apply extension resolution to it; use static imports instead.
+
+## Project Data Model
+
+- `settings` is a JSON column defaulting to `{}` for per-project configuration
+  that does not deserve its own relational table yet.
+- `createdBy` is a nullable foreign key to `users` so legacy projects can exist
+  before creator tracking; every new project is created with it set.
+- `(organizationId, key)` is a unique constraint. Application code still
+  resolves collisions by suffixing a counter, but the database is the final
+  guard against race conditions.
+
+## Deferred to their own slices
+
+- Optimistic concurrency: `Task.version` and `409 Conflict` on stale writes.
+- Immutable `ActivityLog` written inside `prisma.$transaction` with each task
+  state change.
+
+See `docs/phase-1-plan.md` for the implementation contract.
