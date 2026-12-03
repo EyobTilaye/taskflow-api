@@ -1,6 +1,7 @@
 import { MembershipRole, TaskPriority, TaskStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import * as repository from './task.repository';
+import * as activityRepository from '../activity/activity.repository';
 import * as projectRepository from '../project/project.repository';
 import * as organizationRepository from '../organization/organization.repository';
 import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from './task.type';
@@ -34,6 +35,55 @@ const assertAssigneeIsMember = async (organizationId: string, assigneeId: string
   if (!membership) {
     throw new BadRequestError('Assignee must be a member of the organization');
   }
+};
+
+const sameDate = (a: Date | null, b: Date | null): boolean =>
+  (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
+/**
+ * Only meaningful diffs are audited: status, assignee, priority, due date.
+ * Title/description edits are intentionally not recorded.
+ */
+const buildActivityEntries = (
+  previous: {
+    status: TaskStatus;
+    assigneeId: string | null;
+    priority: TaskPriority;
+    dueDate: Date | null;
+  },
+  patch: Record<string, unknown>,
+): { action: string; metadata: Record<string, unknown> }[] => {
+  const entries: { action: string; metadata: Record<string, unknown> }[] = [];
+
+  if (patch.status !== undefined && patch.status !== previous.status) {
+    entries.push({
+      action: 'task.status_changed',
+      metadata: { from: previous.status, to: patch.status },
+    });
+  }
+  if (patch.assigneeId !== undefined && patch.assigneeId !== previous.assigneeId) {
+    entries.push({
+      action: 'task.assigned',
+      metadata: { from: previous.assigneeId, to: patch.assigneeId },
+    });
+  }
+  if (patch.priority !== undefined && patch.priority !== previous.priority) {
+    entries.push({
+      action: 'task.priority_changed',
+      metadata: { from: previous.priority, to: patch.priority },
+    });
+  }
+  if (patch.dueDate !== undefined && !sameDate(previous.dueDate, (patch.dueDate as Date) ?? null)) {
+    entries.push({
+      action: 'task.due_date_changed',
+      metadata: {
+        from: previous.dueDate?.toISOString() ?? null,
+        to: ((patch.dueDate as Date) ?? null)?.toISOString() ?? null,
+      },
+    });
+  }
+
+  return entries;
 };
 
 export const createTask = async (
@@ -114,7 +164,7 @@ export const listTasks = async (
 
 export const updateTask = async (
   taskId: string,
-  actorRole: MembershipRole,
+  actor: { userId: string; role: MembershipRole },
   data: UpdateTaskInput,
 ): Promise<TaskResponse> => {
   const task = await repository.findByIdWithProject(taskId);
@@ -123,7 +173,7 @@ export const updateTask = async (
   }
 
   if (data.assigneeId !== undefined && data.assigneeId !== task.assigneeId) {
-    if (!can(actorRole, PERMISSIONS.TASK_ASSIGN)) {
+    if (!can(actor.role, PERMISSIONS.TASK_ASSIGN)) {
       throw new AuthorizationError('You do not have permission to assign tasks');
     }
     if (data.assigneeId !== null) {
@@ -136,16 +186,50 @@ export const updateTask = async (
   }
 
   const { version: expectedVersion, ...patch } = data;
-  const updated = await repository.updateWithVersion(prisma, taskId, expectedVersion, patch as any);
+  const organizationId = task.project.organizationId;
+  const entries = buildActivityEntries(task, patch);
+
+  // Permission and transition checks happen above; inside the transaction the
+  // conditional update and the audit rows commit or roll back together.
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await repository.updateWithVersion(tx, taskId, expectedVersion, patch as any);
+    for (const entry of entries) {
+      await activityRepository.record(tx, {
+        organizationId,
+        actorId: actor.userId,
+        entityType: 'task',
+        entityId: taskId,
+        action: entry.action,
+        metadata: entry.metadata,
+      });
+    }
+    return row;
+  });
+
   logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(patch) });
   return toTaskResponse(updated);
 };
 
-export const deleteTask = async (taskId: string): Promise<void> => {
-  const task = await repository.findById(taskId);
-  if (!task) {
+export const deleteTask = async (taskId: string, actorId: string): Promise<void> => {
+  const task = await repository.findByIdWithProject(taskId);
+  if (!task || !task.project || task.project.deletedAt) {
     throw new NotFoundError('Task');
   }
-  await repository.softDelete(taskId);
+
+  await prisma.$transaction(async (tx) => {
+    const removed = await repository.softDeleteIfActive(tx, taskId);
+    if (!removed) {
+      throw new NotFoundError('Task');
+    }
+    await activityRepository.record(tx, {
+      organizationId: task.project!.organizationId,
+      actorId,
+      entityType: 'task',
+      entityId: taskId,
+      action: 'task.deleted',
+      metadata: { title: task.title },
+    });
+  });
+
   logger.info(`Task deleted: ${taskId}`, { taskId });
 };

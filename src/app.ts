@@ -10,6 +10,7 @@ import { authRoutes } from './modules/auth/auth.routes';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { projectRoutes } from './modules/project/project.routes';
 import { taskRoutes } from './modules/task/task.routes';
+import { activityRoutes } from './modules/activity/activity.routes';
 import { healthRouter } from './modules/health/health.router';
 
 export const createApp = () => {
@@ -37,6 +38,7 @@ export const createApp = () => {
   app.use('/api/organization/', organizationRoutes);
   app.use('/api/', projectRoutes);
   app.use('/api/v1', taskRoutes);
+  app.use('/api/v1', activityRoutes);
 
   // 404 for unmatched routes
   app.use(notFoundHandler);

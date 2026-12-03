@@ -44,15 +44,18 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
 
 export const updateTask = asyncHandler(async (req: Request, res: Response) => {
   const taskId = getParam(req.params.id);
-  const role = req.membership!.role;
   const data = req.body as UpdateTaskDto;
 
-  const task = await taskService.updateTask(taskId, role, data);
+  const task = await taskService.updateTask(
+    taskId,
+    { userId: req.user!.userId, role: req.membership!.role },
+    data,
+  );
   sendSuccess(res, task, 'Task updated successfully');
 });
 
 export const deleteTask = asyncHandler(async (req: Request, res: Response) => {
   const taskId = getParam(req.params.id);
-  await taskService.deleteTask(taskId);
+  await taskService.deleteTask(taskId, req.user!.userId);
   sendSuccess(res, null, 'Task deleted successfully', 204);
 });

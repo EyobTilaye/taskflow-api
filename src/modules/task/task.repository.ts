@@ -135,9 +135,10 @@ export const updateWithVersion = async (
   return updated;
 };
 
-export const softDelete = async (id: string): Promise<Task> => {
-  return prisma.task.update({
-    where: { id },
+export const softDeleteIfActive = async (db: DbClient, id: string): Promise<boolean> => {
+  const result = await db.task.updateMany({
+    where: { id, deletedAt: null },
     data: { deletedAt: new Date() },
   });
+  return result.count > 0;
 };
