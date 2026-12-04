@@ -1,0 +1,162 @@
+import {prisma} from '../../lib/prisma';
+import {MembershipRole, Organization} from '@prisma/client';
+
+
+export const create = async (data: {
+  name: string,
+  slug: string,
+  description: string | null,
+  logoUrl: string | null,
+})=>{
+  const result = prisma.organization.create({data}); 
+  return result;
+}
+
+
+export const findById = async (id: string) =>{
+  return prisma.organization.findUnique({
+    where: {id, deletedAt: null},
+    include: {
+      memberships: {
+        include: {
+          user: {
+            select:{
+              id: true,
+              name: true,
+              email: true,
+              avatar: true
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+export const findBySlug = async(slug: string) =>{
+  return prisma.organization.findUnique({
+    where: {slug, deletedAt: null}
+  });
+};
+
+
+// to add member 
+export const addMember = async(data: {
+  organizationId: string;
+  userId: string;
+  role: MembershipRole;
+  invitedBy?: string
+}) =>{
+  return prisma.membership.create({
+    data: {
+      userId: data.userId,
+      organizationId : data.organizationId,
+      role: data.role,
+      invitedBy: data.invitedBy
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatar: true,
+        },
+      },
+    },
+  })
+
+};
+
+export const getUserRole = async(userId: string,organizationId: string) =>{
+  return prisma.membership.findUnique({
+    where: {
+        userId_organizationId: {
+          userId,
+          organizationId,
+        },
+      },
+  });
+};
+
+
+export const update = async(id: string, data: Partial<Organization>): Promise<Organization> =>{
+  return prisma.organization.update({
+    where: {id},
+    data
+  })
+}
+
+
+export const findByUserId = async (userId: string) => {
+  return prisma.organization.findMany({
+    where: {
+      memberships: {
+        some: {
+          userId
+        }
+      },
+      deletedAt: null
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+};
+
+export const getMembers = async (organizationId: string) => {
+  return prisma.membership.findMany({
+    where: { organizationId },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatar: true,
+        },
+      },
+    },
+    orderBy: { joinedAt: 'desc' },
+  });
+};
+
+export const updateMemberRole = async (
+  userId: string,
+  organizationId: string,
+  role: MembershipRole
+) => {
+  return prisma.membership.update({
+    where: {
+      userId_organizationId: {
+        userId,
+        organizationId,
+      },
+    },
+    data: { role },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatar: true,
+        },
+      },
+    },
+  });
+};
+
+export const removeMember = async (userId: string, organizationId: string) => {
+  return prisma.membership.delete({
+    where: {
+      userId_organizationId: {
+        userId,
+        organizationId,
+      },
+    },
+  });
+};
+
+export const isMember = async (userId: string, organizationId: string) => {
+  const membership = await getUserRole(userId, organizationId);
+  return !!membership;
+};

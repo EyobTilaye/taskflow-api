@@ -16,17 +16,14 @@ const adapter = new PrismaPg(pool);
 // Create PrismaClient with the adapter
 export const prisma = new PrismaClient({
   adapter,
-  log: process.env.NODE_ENV === 'development' 
-    ? ['query', 'info', 'warn', 'error']
-    : ['error'],
+  log:
+    process.env.NODE_ENV === 'development'
+      ? ['query', 'info', 'warn', 'error']
+      : ['error'],
 });
 
-// Handle graceful shutdown
-process.on('beforeExit', async () => {
-  await prisma.$disconnect();
-  await pool.end(); // Close the PostgreSQL pool
-  logger.info('Prisma disconnected and pool closed');
-});
+// Shutdown is handled once in src/server.ts (SIGTERM/SIGINT).
+// Do not call pool.end() here: the adapter owns the pool lifecycle.
 
 prisma.$on('error', (error) => {
   logger.error('Prisma error:', error);

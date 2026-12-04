@@ -1,0 +1,61 @@
+import { Request, Response } from 'express';
+import { asyncHandler } from '../../shared/middleware/asyncHandler';
+import { sendSuccess } from '../../shared/utils/response';
+import * as taskService from './task.service';
+import { CreateTaskDto, UpdateTaskDto } from './task.dto';
+
+const getParam = (param: string | string[]): string => {
+  if (Array.isArray(param)) {
+    throw new Error('Invalid parameter format');
+  }
+  return param;
+};
+
+export const createTask = asyncHandler(async (req: Request, res: Response) => {
+  const projectId = getParam(req.params.projectId);
+  const userId = req.user!.userId;
+  const data = req.body as CreateTaskDto;
+
+  const task = await taskService.createTask(projectId, userId, data);
+  sendSuccess(res, task, 'Task created successfully', 201);
+});
+
+export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
+  const taskId = getParam(req.params.id);
+  const task = await taskService.getTaskById(taskId);
+  sendSuccess(res, task, 'Task retrieved successfully');
+});
+
+export const listTasks = asyncHandler(async (req: Request, res: Response) => {
+  const projectId = getParam(req.params.projectId);
+  const { page, limit, status, priority, assigneeId, search } = req.query as any;
+
+  const result = await taskService.listTasks(projectId, {
+    page: page ? parseInt(page, 10) : 1,
+    limit: limit ? parseInt(limit, 10) : 10,
+    status,
+    priority,
+    assigneeId,
+    search,
+  });
+
+  sendSuccess(res, result, 'Tasks retrieved successfully');
+});
+
+export const updateTask = asyncHandler(async (req: Request, res: Response) => {
+  const taskId = getParam(req.params.id);
+  const data = req.body as UpdateTaskDto;
+
+  const task = await taskService.updateTask(
+    taskId,
+    { userId: req.user!.userId, role: req.membership!.role },
+    data,
+  );
+  sendSuccess(res, task, 'Task updated successfully');
+});
+
+export const deleteTask = asyncHandler(async (req: Request, res: Response) => {
+  const taskId = getParam(req.params.id);
+  await taskService.deleteTask(taskId, req.user!.userId);
+  sendSuccess(res, null, 'Task deleted successfully', 204);
+});

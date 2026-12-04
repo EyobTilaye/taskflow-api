@@ -1,0 +1,188 @@
+import request from 'supertest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { app } from '../../app';
+import {
+  assertTestDatabase,
+  createMember,
+  createOrganization,
+  createProject,
+  createTask,
+  getTask,
+  registerAndLogin,
+  TestUser,
+  updateTask,
+} from './helpers';
+
+/**
+ * Slice 1 acceptance: the permission matrix from docs/system_design.md,
+ * enforced by middleware — no role string comparisons in handlers.
+ */
+describe('role matrix', () => {
+  let owner: TestUser;
+  let admin: TestUser;
+  let manager: TestUser;
+  let member: TestUser;
+  let member2: TestUser;
+  let guest: TestUser;
+  let org: string;
+  let project: string;
+  let task: string;
+
+  const as = (user: TestUser) => `Bearer ${user.token}`;
+  const bearer = (user: TestUser, method: 'get' | 'post' | 'put' | 'delete', path: string) =>
+    (request(app) as any)[method](path).set('authorization', as(user));
+
+  beforeAll(async () => {
+    assertTestDatabase();
+    owner = await registerAndLogin('Owner');
+    org = await createOrganization(owner.token, `RBAC Org ${Date.now()}`);
+    project = await createProject(owner.token, org, 'RBAC Project');
+    task = await createTask(owner.token, project, 'RBAC Task');
+
+    admin = await createMember(owner.token, org, 'ADMIN');
+    manager = await createMember(owner.token, org, 'MANAGER');
+    member = await createMember(owner.token, org, 'MEMBER');
+    member2 = await createMember(owner.token, org, 'MEMBER');
+    guest = await createMember(owner.token, org, 'GUEST');
+  });
+
+  it('admin can update the org and invite, but cannot delete it', async () => {
+    const update = await bearer(admin, 'put', `/api/organization/${org}`).send({ description: 'by admin' });
+    expect(update.status).toBe(200);
+
+    const invite = await bearer(admin, 'post', `/api/organization/${org}/members`).send({
+      email: (await registerAndLogin('Admin Invited')).email,
+      role: 'GUEST',
+    });
+    expect(invite.status).toBe(201);
+
+    const remove = await bearer(admin, 'delete', `/api/organization/${org}`);
+    expect(remove.status).toBe(403);
+  });
+
+  it('manager can create and update a project but cannot archive it', async () => {
+    const created = await bearer(manager, 'post', `/api/organizations/${org}/projects`).send({
+      name: 'Manager Project',
+    });
+    expect(created.status).toBe(201);
+
+    const updated = await bearer(manager, 'put', `/api/projects/${project}`).send({
+      description: 'by manager',
+    });
+    expect(updated.status).toBe(200);
+
+    const archived = await bearer(manager, 'delete', `/api/projects/${project}`);
+    expect(archived.status).toBe(403);
+  });
+
+  it('member cannot create, update, or archive a project', async () => {
+    const created = await bearer(member, 'post', `/api/organizations/${org}/projects`).send({
+      name: 'Member Project',
+    });
+    expect(created.status).toBe(403);
+
+    const updated = await bearer(member, 'put', `/api/projects/${project}`).send({
+      description: 'by member',
+    });
+    expect(updated.status).toBe(403);
+
+    const archived = await bearer(member, 'delete', `/api/projects/${project}`);
+    expect(archived.status).toBe(403);
+  });
+
+  it('guest can read but cannot write anything', async () => {
+    const reads = [
+      await bearer(guest, 'get', `/api/organization/${org}`),
+      await bearer(guest, 'get', `/api/organization/${org}/members`),
+      await bearer(guest, 'get', `/api/projects/${project}`),
+      await bearer(guest, 'get', `/api/v1/tasks/${task}`),
+      await bearer(guest, 'get', `/api/v1/projects/${project}/tasks`),
+      await bearer(guest, 'get', `/api/v1/organizations/${org}/activity`),
+    ];
+    for (const res of reads) {
+      expect(res.status).toBe(200);
+    }
+
+    const writes = [
+      await bearer(guest, 'put', `/api/organization/${org}`).send({ description: 'nope' }),
+      await bearer(guest, 'post', `/api/organizations/${org}/projects`).send({ name: 'Nope' }),
+      await bearer(guest, 'post', `/api/v1/projects/${project}/tasks`).send({ title: 'Nope' }),
+      await bearer(guest, 'put', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
+      await bearer(guest, 'delete', `/api/v1/tasks/${task}`),
+      await bearer(guest, 'post', `/api/organization/${org}/members`).send({
+        email: 'x@example.com',
+        role: 'GUEST',
+      }),
+    ];
+    for (const res of writes) {
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it('member can create and update a task but cannot delete or assign it', async () => {
+    const created = await bearer(member, 'post', `/api/v1/projects/${project}/tasks`).send({
+      title: 'Member Task',
+    });
+    expect(created.status).toBe(201);
+    const memberIdTask = created.body.data.id as string;
+
+    const current = await getTask(member.token, task);
+    const updated = await updateTask(member.token, task, {
+      title: 'Member edited title',
+      version: current.version,
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.version).toBe(current.version + 1);
+
+    const removed = await bearer(member, 'delete', `/api/v1/tasks/${task}`);
+    expect(removed.status).toBe(403);
+
+    const beforeAssign = await getTask(member.token, task);
+    const assigned = await updateTask(member.token, task, {
+      assigneeId: member2.id,
+      version: beforeAssign.version,
+    });
+    expect(assigned.status).toBe(403); // member lacks task:assign
+
+    // member's own task can be deleted by nobody but higher roles; member lacks task:delete
+    const removedOwn = await bearer(member, 'delete', `/api/v1/tasks/${memberIdTask}`);
+    expect(removedOwn.status).toBe(403);
+  });
+
+  it('manager can assign and delete tasks', async () => {
+    const current = await getTask(manager.token, task);
+    const assigned = await updateTask(manager.token, task, {
+      assigneeId: member2.id,
+      version: current.version,
+    });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.data.assigneeId).toBe(member2.id);
+
+    const removed = await bearer(manager, 'delete', `/api/v1/tasks/${task}`);
+    expect(removed.status).toBe(204);
+  });
+
+  it('member cannot invite, change roles, or remove members', async () => {
+    const invite = await bearer(member, 'post', `/api/organization/${org}/members`).send({
+      email: 'someone@example.com',
+      role: 'MEMBER',
+    });
+    expect(invite.status).toBe(403);
+
+    const role = await bearer(member, 'put', `/api/organization/${org}/members/${member2.id}/role`).send({
+      role: 'ADMIN',
+    });
+    expect(role.status).toBe(403);
+
+    const remove = await bearer(member, 'delete', `/api/organization/${org}/members/${member2.id}`);
+    expect(remove.status).toBe(403);
+  });
+
+  it('owner can archive a project and delete the org (last)', async () => {
+    const archived = await bearer(owner, 'delete', `/api/projects/${project}`);
+    expect(archived.status).toBe(204);
+
+    const removed = await bearer(owner, 'delete', `/api/organization/${org}`);
+    expect(removed.status).toBe(204);
+  });
+});

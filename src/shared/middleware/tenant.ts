@@ -1,0 +1,132 @@
+import { NextFunction, Request, Response } from 'express';
+import * as orgRepository from '../../modules/organization/organization.repository';
+import * as projectRepository from '../../modules/project/project.repository';
+import * as taskRepository from '../../modules/task/task.repository';
+import { AuthorizationError, NotFoundError } from '../types/errors';
+import { Permission, can } from '../auth/permissions';
+
+/**
+ * Tenant isolation middleware.
+ *
+ * Every route that touches an organization-scoped resource must first resolve
+ * the caller's membership, so a user from Org A can never read or mutate
+ * Org B data. Permission checks are done here, not inside route handlers.
+ */
+
+const requireUserId = (req: Request): string => {
+  if (!req.user?.userId) {
+    throw new AuthorizationError('Not authenticated');
+  }
+  return req.user.userId;
+};
+
+const getParam = (value: string | string[] | undefined): string => {
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return value ?? '';
+};
+
+const checkMembership = async (req: Request, userId: string, organizationId: string) => {
+  if (!organizationId) {
+    throw new NotFoundError('Organization');
+  }
+
+  const organization = await orgRepository.findById(organizationId);
+  if (!organization) {
+    throw new NotFoundError('Organization');
+  }
+
+  const membership = await orgRepository.getUserRole(userId, organizationId);
+  if (!membership) {
+    throw new AuthorizationError('You do not have access to this organization');
+  }
+
+  req.membership = {
+    id: membership.id,
+    userId,
+    organizationId,
+    role: membership.role,
+  };
+  req.organizationId = organizationId;
+};
+
+/**
+ * Resolves the caller's membership from a route param holding an organization id.
+ * Use `param` when the org id is not under `:id` (e.g. `:organizationId`).
+ */
+export const requireOrgMembership = (param: string = 'id') => {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = requireUserId(req);
+      await checkMembership(req, userId, getParam(req.params[param]));
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};
+
+/**
+ * Resolves the caller's membership using a project id in route params.
+ * Accepts `:projectId` or `:id` for compatibility with project- and task-scoped routes.
+ */
+export const resolveProjectTenant = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const userId = requireUserId(req);
+    const projectId = getParam(req.params.projectId) || getParam(req.params.id);
+    const project = await projectRepository.findById(projectId);
+    if (!project) {
+      throw new NotFoundError('Project');
+    }
+    await checkMembership(req, userId, project.organizationId);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Resolves the caller's membership using a task id in `req.params.id`.
+ * Loads task -> project -> organization, then verifies membership.
+ */
+export const resolveTaskTenant = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const userId = requireUserId(req);
+    const task = await taskRepository.findByIdWithProject(getParam(req.params.id));
+    if (!task || !task.project || task.project.deletedAt) {
+      throw new NotFoundError('Task');
+    }
+    await checkMembership(req, userId, task.project.organizationId);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Role-based gate. Must run after a membership-resolving middleware so that
+ * `req.membership` is available.
+ */
+export const requirePermission = (permission: Permission) => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const role = req.membership?.role;
+    if (!role) {
+      next(new AuthorizationError('Not a member of this organization'));
+      return;
+    }
+    if (!can(role, permission)) {
+      next(new AuthorizationError('You do not have permission to perform this action'));
+      return;
+    }
+    next();
+  };
+};

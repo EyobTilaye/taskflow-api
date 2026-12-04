@@ -60,6 +60,16 @@ Represents a collection of tasks.
 
 Every project belongs to one organization.
 
+Stores:
+
+- Name and tenant-scoped key
+- Status and schedule
+- Flexible settings (JSON, defaults to `{}`)
+- Creator (`createdBy`, nullable for legacy rows)
+
+A project key is unique within its organization, enforced by the database
+(`UNIQUE (organizationId, key)`), not only by application logic.
+
 ---
 
 ## Task
@@ -73,6 +83,8 @@ A task stores:
 - Status
 - Priority
 - Due date
+- Version (`version`, starts at 1) for optimistic concurrency: updates must
+  send the version they read, and stale writes are rejected with `409`.
 
 Tasks belong to exactly one project.
 
@@ -225,6 +237,10 @@ Indexes:
 - organizationId
 - status
 
+Unique:
+
+- (organizationId, key)
+
 ---
 
 ## Task
@@ -237,6 +253,29 @@ Indexes:
 - status
 - priority
 - dueDate
+
+---
+
+## ActivityLog
+
+Immutable audit trail. One row per meaningful change, written in the same
+transaction as the mutation it records.
+
+Stores:
+
+- Organization (tenant scope)
+- Actor (who did it)
+- Entity type + id (`task` | `project` | `membership`)
+- Action (e.g. `task.status_changed`)
+- Metadata (JSON: `{ from, to }` and similar)
+- Timestamp
+
+No `updatedAt`, no `deletedAt`. Never updated or deleted by the application.
+
+Indexes:
+
+- (organizationId, createdAt)
+- (entityType, entityId)
 
 ---
 

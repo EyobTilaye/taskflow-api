@@ -3,7 +3,6 @@ import * as userController from './user.controller';
 import { validate } from '../../shared/middleware/validate';
 import { 
   registerUserSchema, 
-  loginUserSchema, 
   updateUserSchema,
   userQuerySchema 
 } from './user.dto';
@@ -17,13 +16,6 @@ router.post(
   '/register',
   validate(registerUserSchema),  // Validate request body against schema
   userController.register
-);
-
-
-router.post(
-  '/login',
-  validate(loginUserSchema),  // Validate request body against schema
-  userController.login
 );
 
 

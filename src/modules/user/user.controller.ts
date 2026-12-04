@@ -1,14 +1,20 @@
 import { Request, Response } from 'express';
 import * as userService from './user.service';
-import { sendSuccess, sendError } from '../../shared/utils/response';
+import { sendSuccess } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { 
   RegisterUserDto, 
-  LoginUserDto, 
   UpdateUserDto, 
   UserQueryDto 
 } from './user.dto';
-import { createAppError } from '../../shared/middleware/errorHandler';
+import { AuthenticationError, AuthorizationError, BadRequestError } from '../../shared/types/errors';
+
+const getParam = (param: string | string[]): string => {
+  if (Array.isArray(param)) {
+    return param[0];
+  }
+  return param;
+};
 
 // Type for authenticated request (will be extended later)
 interface AuthenticatedRequest extends Request {
@@ -19,23 +25,25 @@ interface AuthenticatedRequest extends Request {
 }
 
 
+/**
+ * POST /api/users/register
+ *
+ * Creates the account only. Registration is intentionally NOT authentication:
+ * this endpoint does not mint tokens. The client obtains an access/refresh
+ * token pair from POST /api/auth/login after the account exists.
+ */
 export const register = asyncHandler(async (req: Request, res: Response) => {
 
   const userData = req.body as RegisterUserDto;
 
   const user = await userService.registerUser(userData);
 
-  sendSuccess(res, user, 'User registered successfully', 201);
-});
-
-
-export const login = asyncHandler(async (req: Request, res: Response) => {
-
-  const { email, password } = req.body as LoginUserDto;
-
-  const user = await userService.loginUser(email, password);
-
-  sendSuccess(res, user, 'Login successful');
+  sendSuccess(
+    res,
+    user,
+    'User registered successfully. Use POST /api/auth/login to obtain tokens.',
+    201,
+  );
 });
 
 /**
@@ -50,7 +58,7 @@ export const getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Re
   const userId = req.user?.userId;
   
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   const user = await userService.getUserById(userId);
@@ -61,7 +69,7 @@ export const getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
 export const getUserById = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   
-  const { id } = req.params;
+  const id = getParam(req.params.id);
 
   const user = await userService.getUserById(id);
 
@@ -79,16 +87,16 @@ export const getUserById = asyncHandler(async (req: AuthenticatedRequest, res: R
  */
 export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is updating their own profile
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only update your own profile', 403);
+    throw new AuthorizationError('You can only update your own profile');
   }
 
   // 3. Get update data from request body
@@ -111,16 +119,16 @@ export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
  */
 export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is deleting their own account
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only delete your own account', 403);
+    throw new AuthorizationError('You can only delete your own account');
   }
 
   // 3. Call service to delete user
@@ -140,7 +148,7 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
  */
 export const listUsers = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get query parameters
-  const { page, limit, search, isVerified } = req.query as UserQueryDto;
+  const { page, limit, search, isVerified } = req.query as unknown as UserQueryDto;
 
   // 2. Call service to list users
   const result = await userService.listUsers({
@@ -166,7 +174,7 @@ export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: R
   const userId = req.user?.userId;
 
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   // 2. Call service to verify email
@@ -188,23 +196,23 @@ export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: R
  */
 export const updateAvatar = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   // 1. Get user ID from URL params and auth token
-  const { id } = req.params;
+  const id = getParam(req.params.id);
   const userId = req.user?.userId;
 
   // 2. Check if user is updating their own avatar
   if (!userId) {
-    throw createAppError('Not authenticated', 401);
+    throw new AuthenticationError('Not authenticated');
   }
 
   if (id !== userId) {
-    throw createAppError('You can only update your own avatar', 403);
+    throw new AuthorizationError('You can only update your own avatar');
   }
 
   // 3. Get avatar URL from request body
   const { avatar } = req.body;
 
   if (avatar === undefined) {
-    throw createAppError('Avatar URL is required', 400);
+    throw new BadRequestError('Avatar URL is required');
   }
 
   // 4. Call service to update avatar

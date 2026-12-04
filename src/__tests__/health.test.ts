@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { describe, it, expect } from 'vitest';
 import { app } from '../app';
 
 describe('Health module', () => {

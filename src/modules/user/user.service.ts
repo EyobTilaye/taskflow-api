@@ -8,7 +8,7 @@ import {
   UserQueryParams,
   PaginatedUsersResponse 
 } from './user.types';
-import { createAppError } from '../../shared/middleware/errorHandler';
+import { BadRequestError, ConflictError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
 
 
@@ -30,10 +30,10 @@ const normalizeEmail = (email: string): string => {
 const validateName = (name: string): string => {
   const trimmed = name.trim();
   if (trimmed.length < 2) {
-    throw createAppError('Name must be at least 2 characters', 400);
+    throw new BadRequestError('Name must be at least 2 characters');
   }
   if (trimmed.length > 100) {
-    throw createAppError('Name is too long', 400);
+    throw new BadRequestError('Name is too long');
   }
   return trimmed;
 };
@@ -47,7 +47,7 @@ export const registerUser = async (data: CreateUserInput): Promise<UserResponse>
   // 2. Check if user already exists
   const existingUser = await userRepository.findByEmail(normalizedEmail);
   if (existingUser) {
-    throw createAppError('User with this email already exists', 409);
+    throw new ConflictError('User with this email already exists');
   }
 
   // 3. Hash the password
@@ -72,37 +72,11 @@ export const registerUser = async (data: CreateUserInput): Promise<UserResponse>
 };
 
 
-export const loginUser = async (email: string, password: string): Promise<UserResponse> => {
-  // 1. Normalize email and find user
-  const normalizedEmail = normalizeEmail(email);
-  const user = await userRepository.findByEmail(normalizedEmail);
-  
-  if (!user) {
-    throw createAppError('Invalid email or password', 401);
-  }
-
-  // 2. Compare provided password with stored hash
-  const isValidPassword = await bcrypt.compare(password, user.password);
-  if (!isValidPassword) {
-    throw createAppError('Invalid email or password', 401);
-  }
-
-  // 3. Log successful login
-  logger.info(`User logged in: ${user.email}`, {
-    userId: user.id,
-    email: user.email,
-  });
-
-  // 4. Return safe user data
-  return toUserResponse(user);
-};
-
-
 export const getUserById = async (id: string): Promise<UserResponse> => {
   const user = await userRepository.findById(id);
   
   if (!user) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   return toUserResponse(user);
@@ -114,7 +88,7 @@ export const getUserByEmail = async (email: string): Promise<UserResponse> => {
   const user = await userRepository.findByEmail(normalizedEmail);
   
   if (!user) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   return toUserResponse(user);
@@ -128,7 +102,7 @@ export const updateUser = async (
   // 1. Check if user exists
   const existingUser = await userRepository.findById(id);
   if (!existingUser) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   // 2. Prepare update data
@@ -147,7 +121,7 @@ export const updateUser = async (
     if (normalizedEmail !== existingUser.email) {
       const emailExists = await userRepository.exists(normalizedEmail);
       if (emailExists) {
-        throw createAppError('Email already taken', 409);
+        throw new ConflictError('Email already taken');
       }
       updateData.email = normalizedEmail;
     }
@@ -192,7 +166,7 @@ export const deleteUser = async (id: string): Promise<void> => {
   // 1. Check if user exists
   const user = await userRepository.findById(id);
   if (!user) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   // 2. Delete user from database
@@ -278,12 +252,12 @@ export const verifyEmail = async (id: string): Promise<UserResponse> => {
   // 1. Check if user exists
   const user = await userRepository.findById(id);
   if (!user) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   // 2. Check if already verified
   if (user.isVerified) {
-    throw createAppError('Email already verified', 400);
+    throw new BadRequestError('Email already verified');
   }
 
   // 3. Update user as verified
@@ -308,7 +282,7 @@ export const updateAvatar = async (
   // 1. Check if user exists
   const user = await userRepository.findById(id);
   if (!user) {
-    throw createAppError('User not found', 404);
+    throw new NotFoundError('User');
   }
 
   // 2. Update avatar

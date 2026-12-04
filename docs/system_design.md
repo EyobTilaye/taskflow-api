@@ -691,3 +691,126 @@ A feature is complete only when:
 - Documentation updated
 - Code reviewed
 - Merged into main
+
+---
+
+# 25. Implementation Decisions (Phase 1)
+
+## Runtime Module System
+
+The project compiles TypeScript to **CommonJS** using
+`module: NodeNext` + `moduleResolution: NodeNext` (no `"type": "module"` in
+`package.json`). This keeps extensionless relative imports valid and lets
+`npm run build && npm start` run `dist/server.js` directly with Node.
+
+Full ESM (requiring `.js` extensions on every relative import) is intentionally
+deferred. Dynamic `import()` of local modules is avoided because Node does not
+apply extension resolution to it; use static imports instead.
+
+## Project Data Model
+
+- `settings` is a JSON column defaulting to `{}` for per-project configuration
+  that does not deserve its own relational table yet.
+- `createdBy` is a nullable foreign key to `users` so legacy projects can exist
+  before creator tracking; every new project is created with it set.
+- `(organizationId, key)` is a unique constraint. Application code still
+  resolves collisions by suffixing a counter, but the database is the final
+  guard against race conditions.
+
+## Error Handling
+
+- There is a single Express error-handling middleware:
+  `src/shared/middleware/errorHandler.ts`, mounted last in `src/app.ts`.
+- Operational errors are represented by `AppError` subclasses in
+  `src/shared/types/errors.ts` (`BadRequestError`, `ValidationError`,
+  `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `ConflictError`,
+  `DatabaseError`). Do not add parallel factories; throw the appropriate class.
+- Unknown/unexpected errors return 500 (message hidden in production). Zod and
+  Prisma P2002/P2025 are normalized by the same handler.
+
+## Authentication Contract
+
+- **One token-issuing endpoint:** `POST /api/auth/login` is the only place that
+  returns an access/refresh token pair. `POST /api/auth/refresh` only rotates
+  the access token.
+- **Registration is not authentication.** `POST /api/users/register` creates the
+  account and returns `201 { user }`; it never returns tokens. The client then
+  calls `POST /api/auth/login`.
+  - Account creation and session establishment stay separate, so unverified or
+    mistyped addresses never receive a session, and future gates (email
+    verification, terms acceptance, admin approval, CAPTCHA, stricter rate
+    limits) can run between the two steps.
+  - Token minting, signing, logging, and rate limiting stay in one auditable
+    module instead of being duplicated across user endpoints.
+- **Legacy `POST /api/users/login` was removed** (breaking change). It returned
+  a user but no tokens, which made it a trap for clients. Call
+  `POST /api/auth/login` instead.
+- **Email verification:** `config.auth.requireEmailVerification` (env
+  `REQUIRE_EMAIL_VERIFICATION`) is checked in `validateCredentials` after the
+  password check. It defaults to `false` because this project does not yet send
+  email; enabling it before a verification-link flow exists would lock new
+  accounts out of the API.
+- **Token storage guidance:** access tokens are short-lived and may be held in
+  memory; refresh tokens are long-lived and, for browser clients, should be
+  stored in an `HttpOnly; Secure; SameSite` cookie rather than `localStorage`.
+- Login normalizes the email to lowercase/trimmed before lookup, so it matches
+  the normalized address stored at registration.
+
+## Optimistic Concurrency (Task)
+
+- `Task.version Int @default(1)` (migration `20261203120000_add_task_version`).
+- `GET` responses include `version`; `PATCH`/`PUT` bodies must include `version`
+  (`400` if missing or if no other field is provided).
+- Updates go through `taskRepository.updateWithVersion`, a single conditional
+  `updateMany({ where: { id, version, deletedAt: null }, data: { ...patch,
+  version: { increment: 1 } } })`. If `count === 0` the handler distinguishes
+  deleted/missing (`404`) from a stale write (`409` with the current version).
+- No automatic retry: the client reloads on `409`. The conditional update is the
+  authoritative guard; the pre-read in the service is only for permission and
+  status-transition checks.
+- The repository accepts `Prisma.TransactionClient | PrismaClient`, so Slice 4
+  can compose it inside `prisma.$transaction`.
+
+## Audit Log (ActivityLog)
+
+- `activity_logs` table: append-only rows with `organizationId`, `actorId`,
+  `entityType`, `entityId`, `action`, `metadata` (JSON), `createdAt`. No
+  `updatedAt`/`deletedAt` — immutable.
+- The repository (`src/modules/activity/activity.repository.ts`) exposes only
+  `record` and read methods. There are no update/delete methods, and the API
+  exposes only `GET /api/v1/organizations/:organizationId/activity`
+  (membership required); write attempts on that path 404.
+- Every meaningful task diff (status, assignee, priority, due date, delete)
+  writes one log row inside the same `prisma.$transaction` as the mutation, so
+  a failed mutation (including `409` from OCC) rolls back its logs — no orphan
+  audit rows. Permission and transition checks run before the transaction.
+- Actions: `task.status_changed`, `task.assigned`, `task.priority_changed`,
+  `task.due_date_changed`, `task.deleted`, each with `{ from, to }` metadata.
+- The audit repository accepts `Prisma.TransactionClient`, so it composes with
+  any mutation that needs documenting.
+
+See `docs/phase-1-plan.md` for the implementation contract.
+
+## Testing
+
+- `npm test` (Vitest) runs unit + integration suites. Integration tests never
+  touch the development database:
+  - `src/__tests__/setup.ts` (vitest `setupFiles`) loads `.env`, then rewrites
+    `DATABASE_URL` to `taskflow_test` (or uses `TEST_DATABASE_URL`) before any
+    app module is imported — required because `src/lib/prisma.ts` reads the
+    variable at import time and `dotenv` never overrides existing values.
+  - `helpers.ts#assertTestDatabase()` runs in every suite's `beforeAll` as a
+    second guard: if the URL is not the test database, the suite throws instead
+    of writing to dev data.
+- One-time test database setup:
+  ```bash
+  psql "<dev DATABASE_URL without query>" -c 'CREATE DATABASE taskflow_test;'
+  DATABASE_URL="<same url, db taskflow_test>" npx prisma migrate deploy
+  ```
+- Suites: `cross-tenant` (403 on every foreign route), `rbac` (role matrix per
+  permission group), `occ` (400/409/stale-write/parallel writers), `audit`
+  (one log per diff, rollback on forced failure, immutable log API).
+- Tests create uniquely-addressed users/orgs per case instead of truncating,
+  so suites stay independent.
+- `tsconfig.build.json` excludes `src/**/__tests__/**`; `dist` contains only
+  production code.
