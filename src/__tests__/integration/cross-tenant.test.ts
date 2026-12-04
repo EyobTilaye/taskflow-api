@@ -13,7 +13,8 @@ import {
 
 /**
  * Goal #1 of Phase 1: a user in Org A can never read or mutate Org B data.
- * Every denial must come from the tenant middleware (403), not handler code.
+ * Every denial must come from the tenant middleware (404 for foreign ids, so
+ * the response is indistinguishable from an unknown id), not handler code.
  */
 describe('cross-tenant isolation', () => {
   let alice: TestUser;
@@ -35,7 +36,7 @@ describe('cross-tenant isolation', () => {
 
   const asBob = (req: request.Test) => req.set('authorization', `Bearer ${bob.token}`);
 
-  it('denies all organization routes to a non-member with 403', async () => {
+  it('denies all organization routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
       ['get', `/api/organization/${orgA}`],
       ['put', `/api/organization/${orgA}`, { description: 'stolen' }],
@@ -50,12 +51,12 @@ describe('cross-tenant isolation', () => {
     for (const [method, path, body] of cases) {
       const req = (request(app) as any)[method](path);
       const res = await asBob(body ? req.send(body) : req);
-      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
     }
   });
 
-  it('denies all project routes to a non-member with 403', async () => {
+  it('denies all project routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
       ['get', `/api/organizations/${orgA}/projects`],
       ['post', `/api/organizations/${orgA}/projects`, { name: 'intruder project' }],
@@ -69,11 +70,11 @@ describe('cross-tenant isolation', () => {
     for (const [method, path, body] of cases) {
       const req = (request(app) as any)[method](path);
       const res = await asBob(body ? req.send(body) : req);
-      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
     }
   });
 
-  it('denies all task routes to a non-member with 403', async () => {
+  it('denies all task routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
       ['get', `/api/v1/projects/${projectA}/tasks`],
       ['post', `/api/v1/projects/${projectA}/tasks`, { title: 'intruder task' }],
@@ -86,13 +87,13 @@ describe('cross-tenant isolation', () => {
     for (const [method, path, body] of cases) {
       const req = (request(app) as any)[method](path);
       const res = await asBob(body ? req.send(body) : req);
-      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(403);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
     }
   });
 
-  it('denies the activity log of another tenant with 403', async () => {
+  it('denies the activity log of another tenant with 404', async () => {
     const res = await asBob(request(app).get(`/api/v1/organizations/${orgA}/activity`));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it('lists only the caller’s own organizations and projects', async () => {

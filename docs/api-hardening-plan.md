@@ -131,7 +131,7 @@ an explicit action instead of `DELETE`.
 
 ## P0 — Security & correctness
 
-### P0-1: Protect user reads; remove cross-tenant listing
+### [x] P0-1: Protect user reads; remove cross-tenant listing
 
 - `GET /api/users/:id` (`src/modules/user/user.routes.ts`) has no
   `authenticate` and `getUserById` never checks `req.user`, so user profiles
@@ -155,7 +155,7 @@ Acceptance:
 - No endpoint returns users from another organization.
 - `GET /api/v1/users/me` returns the caller only.
 
-### P0-2: Remove privilege-escalating fields from user updates
+### [x] P0-2: Remove privilege-escalating fields from user updates
 
 `updateUserSchema` currently accepts `isVerified` and `password`, and
 `userService.updateUser` applies both. Once authentication is added, a user
@@ -172,7 +172,7 @@ Changes:
 
 Acceptance: updating `isVerified`/`password` through the user endpoint → `400`.
 
-### P0-3: Authenticate the remaining user mutations
+### [x] P0-3: Authenticate the remaining user mutations
 
 `PUT/DELETE /api/users/:id` lack `authenticate`; they currently return `401`
 only because the controller happens to require `req.user`.
@@ -183,7 +183,7 @@ through `/users/me`.
 
 Acceptance: every user mutation without a token → `401`.
 
-### P0-4: Decide tenant denial semantics (403 vs 404)
+### [x] P0-4: Decide tenant denial semantics (403 vs 404)
 
 `checkMembership` (`src/shared/middleware/tenant.ts`) returns `404` for a
 missing org and `403` for an existing org the caller doesn't belong to, which
@@ -197,7 +197,7 @@ Changes (recommended):
 
 Acceptance: foreign and unknown ids are indistinguishable from the response.
 
-### P0-5: Repair lint
+### [x] P0-5: Repair lint
 
 `.eslintrc.cjs` is legacy config; ESLint 9 needs a flat config, and
 `@typescript-eslint` is not installed. `npm run lint` cannot run.

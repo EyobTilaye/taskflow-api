@@ -27,19 +27,28 @@ const getParam = (value: string | string[] | undefined): string => {
   return value ?? '';
 };
 
-const checkMembership = async (req: Request, userId: string, organizationId: string) => {
+const checkMembership = async (
+  req: Request,
+  userId: string,
+  organizationId: string,
+  notFoundResource: string = 'Organization',
+) => {
   if (!organizationId) {
-    throw new NotFoundError('Organization');
+    throw new NotFoundError(notFoundResource);
   }
 
   const organization = await orgRepository.findById(organizationId);
   if (!organization) {
-    throw new NotFoundError('Organization');
+    throw new NotFoundError(notFoundResource);
   }
 
   const membership = await orgRepository.getUserRole(userId, organizationId);
   if (!membership) {
-    throw new AuthorizationError('You do not have access to this organization');
+    // Foreign and missing resources are intentionally indistinguishable: a
+    // non-member gets the same 404 as an unknown id, so the API never confirms
+    // that another tenant's resource exists. Members without a permission still
+    // get 403 from requirePermission below.
+    throw new NotFoundError(notFoundResource);
   }
 
   req.membership = {
@@ -83,7 +92,7 @@ export const resolveProjectTenant = async (
     if (!project) {
       throw new NotFoundError('Project');
     }
-    await checkMembership(req, userId, project.organizationId);
+    await checkMembership(req, userId, project.organizationId, 'Project');
     next();
   } catch (error) {
     next(error);
@@ -105,7 +114,7 @@ export const resolveTaskTenant = async (
     if (!task || !task.project || task.project.deletedAt) {
       throw new NotFoundError('Task');
     }
-    await checkMembership(req, userId, task.project.organizationId);
+    await checkMembership(req, userId, task.project.organizationId, 'Task');
     next();
   } catch (error) {
     next(error);

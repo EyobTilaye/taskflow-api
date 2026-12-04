@@ -756,6 +756,36 @@ apply extension resolution to it; use static imports instead.
 - Login normalizes the email to lowercase/trimmed before lookup, so it matches
   the normalized address stored at registration.
 
+## User Module Hardening (P0)
+
+- User reads and mutations are self-service only. The caller is resolved from
+  the access token; no route accepts a user id from the URL.
+  - `GET /api/users/me` — caller's profile (`/api/users/profile` remains a
+    self-only alias until identity is consolidated under `/api/v1/auth`).
+  - `PATCH /api/users/me` — update `name`, `email`, or `avatar`.
+  - `PATCH /api/users/me/avatar` — update the avatar only.
+  - `DELETE /api/users/me` — delete the caller's account.
+- The public `GET /api/users/:id` reader and the authenticated global
+  `GET /api/users` list were removed. They exposed profiles by id and allowed
+  any signed-in user to enumerate every account. Organization member reads stay
+  at `GET /api/organization/:id/members`, which is membership-gated.
+- `updateUserSchema` is `.strict()` and accepts only `name`, `email`, and
+  `avatar`. Privilege-bearing fields are rejected with `400`:
+  - `password` changes only through `POST /api/auth/change-password`, which
+    verifies the current password.
+  - `isVerified` is written only by the server-side email-verification flow.
+
+## Tenant Denial Semantics
+
+- A foreign resource id and an unknown resource id are intentionally
+  indistinguishable on item routes: both return `404`.
+  `checkMembership` in `src/shared/middleware/tenant.ts` resolves the caller's
+  membership and throws `NotFoundError` for a missing organization or a
+  non-member. This prevents an attacker from confirming that another tenant's
+  id exists.
+- `403` is reserved for a caller who is a member of the organization but lacks
+  the required permission (`requirePermission`).
+
 ## Optimistic Concurrency (Task)
 
 - `Task.version Int @default(1)` (migration `20261203120000_add_task_version`).
@@ -807,9 +837,13 @@ See `docs/phase-1-plan.md` for the implementation contract.
   psql "<dev DATABASE_URL without query>" -c 'CREATE DATABASE taskflow_test;'
   DATABASE_URL="<same url, db taskflow_test>" npx prisma migrate deploy
   ```
-- Suites: `cross-tenant` (403 on every foreign route), `rbac` (role matrix per
-  permission group), `occ` (400/409/stale-write/parallel writers), `audit`
-  (one log per diff, rollback on forced failure, immutable log API).
+- Suites: `cross-tenant` (404 on every foreign route), `user-security`
+  (self-service reads/mutations, no global user list, privilege-field
+  rejection), `rbac` (role matrix per permission group), `occ`
+  (400/409/stale-write/parallel writers), `audit` (one log per diff, rollback on
+  forced failure, immutable log API).
+- Verification before commit: `npx tsc --noEmit`, `npm run lint`,
+  `npx vitest run`, `npm run build`.
 - Tests create uniquely-addressed users/orgs per case instead of truncating,
   so suites stay independent.
 - `tsconfig.build.json` excludes `src/**/__tests__/**`; `dist` contains only
