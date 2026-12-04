@@ -728,6 +728,34 @@ apply extension resolution to it; use static imports instead.
 - Unknown/unexpected errors return 500 (message hidden in production). Zod and
   Prisma P2002/P2025 are normalized by the same handler.
 
+## Authentication Contract
+
+- **One token-issuing endpoint:** `POST /api/auth/login` is the only place that
+  returns an access/refresh token pair. `POST /api/auth/refresh` only rotates
+  the access token.
+- **Registration is not authentication.** `POST /api/users/register` creates the
+  account and returns `201 { user }`; it never returns tokens. The client then
+  calls `POST /api/auth/login`.
+  - Account creation and session establishment stay separate, so unverified or
+    mistyped addresses never receive a session, and future gates (email
+    verification, terms acceptance, admin approval, CAPTCHA, stricter rate
+    limits) can run between the two steps.
+  - Token minting, signing, logging, and rate limiting stay in one auditable
+    module instead of being duplicated across user endpoints.
+- **Legacy `POST /api/users/login` was removed** (breaking change). It returned
+  a user but no tokens, which made it a trap for clients. Call
+  `POST /api/auth/login` instead.
+- **Email verification:** `config.auth.requireEmailVerification` (env
+  `REQUIRE_EMAIL_VERIFICATION`) is checked in `validateCredentials` after the
+  password check. It defaults to `false` because this project does not yet send
+  email; enabling it before a verification-link flow exists would lock new
+  accounts out of the API.
+- **Token storage guidance:** access tokens are short-lived and may be held in
+  memory; refresh tokens are long-lived and, for browser clients, should be
+  stored in an `HttpOnly; Secure; SameSite` cookie rather than `localStorage`.
+- Login normalizes the email to lowercase/trimmed before lookup, so it matches
+  the normalized address stored at registration.
+
 ## Optimistic Concurrency (Task)
 
 - `Task.version Int @default(1)` (migration `20261203120000_add_task_version`).

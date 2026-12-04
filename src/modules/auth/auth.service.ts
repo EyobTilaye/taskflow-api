@@ -4,7 +4,7 @@ import { config } from '../../config/env';
 import { TokenPayload, AuthTokens, TokenValidationResult } from './auth.types';
 import { UserResponse } from '../user/user.types';
 import * as userRepository  from '../user/user.repository';
-import { AppError, AuthenticationError, NotFoundError } from '../../shared/types/errors';
+import { AppError, AuthenticationError, AuthorizationError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
 
 
@@ -100,8 +100,8 @@ export const refreshAccessToken = async (refreshToken: string): Promise<{ access
 
 
 export const validateCredentials = async (email: string, password: string): Promise<UserResponse> => {
-  
-  const user = await userRepository.findByEmail(email);
+  const normalizedEmail = email.toLowerCase().trim();
+  const user = await userRepository.findByEmail(normalizedEmail);
   if (!user) {
     throw new AuthenticationError('Invalid email or password');
   }
@@ -110,6 +110,13 @@ export const validateCredentials = async (email: string, password: string): Prom
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid) {
     throw new AuthenticationError('Invalid email or password');
+  }
+
+  // Checked only after the password so verification state is never revealed
+  // to someone who does not know the credentials. Disabled by default until an
+  // email-delivery / verification-link flow exists (see config.auth).
+  if (config.auth.requireEmailVerification && !user.isVerified) {
+    throw new AuthorizationError('Email address is not verified');
   }
 
   // Return safe user data

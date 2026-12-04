@@ -4,7 +4,6 @@ import { sendSuccess } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { 
   RegisterUserDto, 
-  LoginUserDto, 
   UpdateUserDto, 
   UserQueryDto 
 } from './user.dto';
@@ -26,23 +25,25 @@ interface AuthenticatedRequest extends Request {
 }
 
 
+/**
+ * POST /api/users/register
+ *
+ * Creates the account only. Registration is intentionally NOT authentication:
+ * this endpoint does not mint tokens. The client obtains an access/refresh
+ * token pair from POST /api/auth/login after the account exists.
+ */
 export const register = asyncHandler(async (req: Request, res: Response) => {
 
   const userData = req.body as RegisterUserDto;
 
   const user = await userService.registerUser(userData);
 
-  sendSuccess(res, user, 'User registered successfully', 201);
-});
-
-
-export const login = asyncHandler(async (req: Request, res: Response) => {
-
-  const { email, password } = req.body as LoginUserDto;
-
-  const user = await userService.loginUser(email, password);
-
-  sendSuccess(res, user, 'Login successful');
+  sendSuccess(
+    res,
+    user,
+    'User registered successfully. Use POST /api/auth/login to obtain tokens.',
+    201,
+  );
 });
 
 /**

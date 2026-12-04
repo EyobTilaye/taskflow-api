@@ -16,7 +16,11 @@ import {
 
 const router = Router();
 
-router.use(authenticate);
+// Scope authentication to project paths. A blanket `router.use(authenticate)`
+// on a router mounted at `/api` also catches unrelated unmatched paths (e.g.
+// a removed `/api/users/login`) and turns the correct 404 into a misleading 401.
+router.use('/organizations', authenticate);
+router.use('/projects', authenticate);
 
 // Project CRUD
 router.post(

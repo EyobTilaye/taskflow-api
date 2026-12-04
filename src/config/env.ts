@@ -22,4 +22,10 @@ export const config = {
     bcryptRounds: parseInt(process.env.BCRYPT_SALT_ROUNDS || '12', 10),
     corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   },
+  auth: {
+    // Enforced in auth.service#validateCredentials. Default off because this
+    // project has no email delivery yet; enable only once a verification-link
+    // flow exists, otherwise new accounts cannot sign in to verify themselves.
+    requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
+  },
 } as const;

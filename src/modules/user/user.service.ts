@@ -8,7 +8,7 @@ import {
   UserQueryParams,
   PaginatedUsersResponse 
 } from './user.types';
-import { AuthenticationError, BadRequestError, ConflictError, NotFoundError } from '../../shared/types/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
 
 
@@ -68,32 +68,6 @@ export const registerUser = async (data: CreateUserInput): Promise<UserResponse>
   });
 
   // 6. Return safe user data (exclude password)
-  return toUserResponse(user);
-};
-
-
-export const loginUser = async (email: string, password: string): Promise<UserResponse> => {
-  // 1. Normalize email and find user
-  const normalizedEmail = normalizeEmail(email);
-  const user = await userRepository.findByEmail(normalizedEmail);
-  
-  if (!user) {
-    throw new AuthenticationError('Invalid email or password');
-  }
-
-  // 2. Compare provided password with stored hash
-  const isValidPassword = await bcrypt.compare(password, user.password);
-  if (!isValidPassword) {
-    throw new AuthenticationError('Invalid email or password');
-  }
-
-  // 3. Log successful login
-  logger.info(`User logged in: ${user.email}`, {
-    userId: user.id,
-    email: user.email,
-  });
-
-  // 4. Return safe user data
   return toUserResponse(user);
 };
 

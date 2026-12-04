@@ -22,14 +22,6 @@ export const registerUserSchema = z.object({
 });
 
 
-export const loginUserSchema = z.object({
-  email: z.string()
-    .email('Please provide a valid email address'),
-  password: z.string()
-    .min(1, 'Password is required'),
-});
-
-
 export const updateUserSchema = z.object({
   name: z.string()
     .min(2, 'Name must be at least 2 characters')
@@ -90,7 +82,6 @@ export const verifyEmailSchema = z.object({
 
 // Type inference - automatically generates TypeScript types
 export type RegisterUserDto = z.infer<typeof registerUserSchema>;
-export type LoginUserDto = z.infer<typeof loginUserSchema>;
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 export type UserQueryDto = z.infer<typeof userQuerySchema>;
 export type VerifyEmailDto = z.infer<typeof verifyEmailSchema>;
