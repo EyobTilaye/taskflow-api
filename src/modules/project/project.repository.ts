@@ -56,6 +56,33 @@ export const findById = async (id: string) => {
   });
 };
 
+/**
+ * Resolves a project even when it has been archived (soft-deleted). Used by
+ * restore and permanent-delete routes, which must be able to see the row they
+ * are about to transition or remove.
+ */
+export const findByIdIncludingDeleted = async (id: string) => {
+  return prisma.project.findUnique({
+    where: { id },
+    include: {
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+      tasks: {
+        where: { deletedAt: null },
+        select: {
+          id: true,
+          status: true,
+        },
+      },
+    },
+  });
+};
+
 export const findByKey = async (key: string, organizationId: string) => {
   return prisma.project.findFirst({
     where: {
@@ -140,15 +167,19 @@ export const update = async (id: string, data: Prisma.ProjectUpdateInput): Promi
 export const softDelete = async (id: string): Promise<Project> => {
   return prisma.project.update({
     where: { id },
-    data: { deletedAt: new Date() },
+    data: { deletedAt: new Date(), status: ProjectStatus.ARCHIVED },
   });
 };
 
 export const restore = async (id: string): Promise<Project> => {
   return prisma.project.update({
     where: { id },
-    data: { deletedAt: null },
+    data: { deletedAt: null, status: ProjectStatus.ACTIVE },
   });
+};
+
+export const hardDelete = async (id: string): Promise<Project> => {
+  return prisma.project.delete({ where: { id } });
 };
 
 export const countByOrganization = async (organizationId: string): Promise<number> => {

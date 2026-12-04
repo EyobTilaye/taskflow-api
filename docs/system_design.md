@@ -494,6 +494,7 @@ Deleted tasks are soft deleted.
 | Remove Members      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 | Create Project      |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
 | Archive Project     |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Delete Project      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 | Create Task         |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
 | Assign Task         |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
 | Comment             |  ✅   |  ✅   |   ✅    |   ✅   | Read Only |
@@ -509,6 +510,21 @@ Base URL
 Every module is mounted under this prefix through one v1 router. Resource
 prefixes are plural (`/organizations`, `/projects`, `/tasks`), and `GET /health`
 remains a root liveness alias that is also exposed at `GET /api/v1/health`.
+
+Health is the one deliberate exception to the response envelope. It returns a
+raw `{ "status": "ok" }` so orchestrators can probe it without unwrapping
+`data`. `GET /health/live`, `GET /health/ready`, and their `/api/v1/health`
+equivalents are aliases for the same check.
+
+### Project Lifecycle
+
+- `POST /api/v1/projects/:projectId/archive` is the archive action. It sets the
+  project's status to `ARCHIVED` and soft-deletes it (`deletedAt`), so it
+  disappears from reads and listings but remains recoverable.
+- `POST /api/v1/projects/:projectId/restore` clears `deletedAt` and returns the
+  project to `ACTIVE`.
+- `DELETE /api/v1/projects/:projectId` permanently removes the project (and its
+  tasks/comments through cascading deletes). It is not an archive alias.
 
 Use nouns instead of verbs.
 
@@ -594,7 +610,9 @@ deletedAt
 
 Reason
 
-Allow recovery of accidentally deleted data.
+Allow recovery of accidentally deleted data. Project archiving is the
+soft-delete action (`POST /projects/:id/archive`, recoverable through
+`POST /projects/:id/restore`); `DELETE /projects/:id` is permanent removal.
 
 ---
 

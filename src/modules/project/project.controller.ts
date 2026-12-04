@@ -68,6 +68,14 @@ export const restoreProject = asyncHandler(async (req: Request, res: Response) =
   sendSuccess(res, project, 'Project restored successfully');
 });
 
+export const deleteProject = asyncHandler(async (req: Request, res: Response) => {
+  const projectId = getParam(req.params.id);
+  const userId = req.user!.userId;
+
+  await projectService.deleteProject(projectId, userId);
+  sendSuccess(res, null, 'Project permanently deleted successfully', 204);
+});
+
 export const getProjectStats = asyncHandler(async (req: Request, res: Response) => {
   const organizationId = getParam(req.params.organizationId);
   const userId = req.user!.userId;

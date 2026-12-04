@@ -71,11 +71,14 @@ describe('role matrix', () => {
     });
     expect(updated.status).toBe(200);
 
-    const archived = await bearer(manager, 'delete', `/api/v1/projects/${project}`);
+    const archived = await bearer(manager, 'post', `/api/v1/projects/${project}/archive`);
     expect(archived.status).toBe(403);
+
+    const deleted = await bearer(manager, 'delete', `/api/v1/projects/${project}`);
+    expect(deleted.status).toBe(403);
   });
 
-  it('member cannot create, update, or archive a project', async () => {
+  it('member cannot create, update, archive, or delete a project', async () => {
     const created = await bearer(member, 'post', `/api/v1/organizations/${org}/projects`).send({
       name: 'Member Project',
     });
@@ -86,8 +89,11 @@ describe('role matrix', () => {
     });
     expect(updated.status).toBe(403);
 
-    const archived = await bearer(member, 'delete', `/api/v1/projects/${project}`);
+    const archived = await bearer(member, 'post', `/api/v1/projects/${project}/archive`);
     expect(archived.status).toBe(403);
+
+    const deleted = await bearer(member, 'delete', `/api/v1/projects/${project}`);
+    expect(deleted.status).toBe(403);
   });
 
   it('guest can read but cannot write anything', async () => {
@@ -178,9 +184,12 @@ describe('role matrix', () => {
     expect(remove.status).toBe(403);
   });
 
-  it('owner can archive a project and delete the org (last)', async () => {
-    const archived = await bearer(owner, 'delete', `/api/v1/projects/${project}`);
+  it('owner can archive and permanently delete a project, then delete the org (last)', async () => {
+    const archived = await bearer(owner, 'post', `/api/v1/projects/${project}/archive`);
     expect(archived.status).toBe(204);
+
+    const deleted = await bearer(owner, 'delete', `/api/v1/projects/${project}`);
+    expect(deleted.status).toBe(204);
 
     const removed = await bearer(owner, 'delete', `/api/v1/organizations/${org}`);
     expect(removed.status).toBe(204);

@@ -76,9 +76,25 @@ export const requireOrgMembership = (param: string = 'id') => {
   };
 };
 
+const resolveProjectMembership = async (
+  req: Request,
+  includeDeleted: boolean,
+): Promise<void> => {
+  const userId = requireUserId(req);
+  const projectId = getParam(req.params.projectId) || getParam(req.params.id);
+  const project = includeDeleted
+    ? await projectRepository.findByIdIncludingDeleted(projectId)
+    : await projectRepository.findById(projectId);
+  if (!project) {
+    throw new NotFoundError('Project');
+  }
+  await checkMembership(req, userId, project.organizationId, 'Project');
+};
+
 /**
  * Resolves the caller's membership using a project id in route params.
  * Accepts `:projectId` or `:id` for compatibility with project- and task-scoped routes.
+ * Archived (soft-deleted) projects are treated as missing.
  */
 export const resolveProjectTenant = async (
   req: Request,
@@ -86,13 +102,24 @@ export const resolveProjectTenant = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const userId = requireUserId(req);
-    const projectId = getParam(req.params.projectId) || getParam(req.params.id);
-    const project = await projectRepository.findById(projectId);
-    if (!project) {
-      throw new NotFoundError('Project');
-    }
-    await checkMembership(req, userId, project.organizationId, 'Project');
+    await resolveProjectMembership(req, false);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Like `resolveProjectTenant`, but also resolves archived projects. Restore and
+ * permanent-delete routes need the archived row to act on it.
+ */
+export const resolveProjectTenantIncludingDeleted = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    await resolveProjectMembership(req, true);
     next();
   } catch (error) {
     next(error);

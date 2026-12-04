@@ -63,6 +63,7 @@ describe('cross-tenant isolation', () => {
       ['get', `/api/v1/organizations/${orgA}/projects/stats`],
       ['get', `/api/v1/projects/${projectA}`],
       ['put', `/api/v1/projects/${projectA}`, { description: 'stolen' }],
+      ['post', `/api/v1/projects/${projectA}/archive`],
       ['delete', `/api/v1/projects/${projectA}`],
       ['post', `/api/v1/projects/${projectA}/restore`],
     ];

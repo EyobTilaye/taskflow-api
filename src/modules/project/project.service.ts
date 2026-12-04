@@ -7,6 +7,7 @@ import {
   ProjectListParams 
 } from './project.type';
 import { AuthorizationError, NotFoundError } from '../../shared/types/errors';
+import { PERMISSIONS, can } from '../../shared/auth/permissions';
 import { logger } from '../../shared/utils/logger/logger';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
@@ -219,19 +220,39 @@ export const restoreProject = async (
   projectId: string,
   userId: string
 ): Promise<ProjectResponse> => {
-  const project = await repository.restore(projectId);
+  const project = await repository.findByIdIncludingDeleted(projectId);
   if (!project) {
     throw new NotFoundError("Project");
   }
 
-  // Check if user has permission (Owner or Admin of organization)
+  // Check permission before mutating the archived row.
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
   if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
     throw new AuthorizationError("You don't have permission to restore this project");
   }
 
-  logger.info(`Project restored: ${project.name} (${project.key}) by user ${userId}`);
-  return formatProjectResponse(project);
+  // Restoring an active project is a no-op; only an archived row is updated.
+  const restored = project.deletedAt ? await repository.restore(projectId) : project;
+  logger.info(`Project restored: ${restored.name} (${restored.key}) by user ${userId}`);
+  return formatProjectResponse(restored);
+};
+
+export const deleteProject = async (
+  projectId: string,
+  userId: string
+): Promise<void> => {
+  const project = await repository.findByIdIncludingDeleted(projectId);
+  if (!project) {
+    throw new NotFoundError("Project");
+  }
+
+  const membership = await organizationRepository.getUserRole(userId, project.organizationId);
+  if (!membership || !can(membership.role, PERMISSIONS.PROJECT_DELETE)) {
+    throw new AuthorizationError("You don't have permission to delete this project");
+  }
+
+  await repository.hardDelete(projectId);
+  logger.info(`Project permanently deleted: ${project.name} (${project.key}) by user ${userId}`);
 };
 
 export const getProjectStats = async (

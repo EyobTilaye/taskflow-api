@@ -6,6 +6,7 @@ import {
   requireOrgMembership,
   requirePermission,
   resolveProjectTenant,
+  resolveProjectTenantIncludingDeleted,
 } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
 import {
@@ -53,16 +54,25 @@ projectRoutes.put(
   projectController.updateProject,
 );
 
-projectRoutes.delete(
-  '/:id',
+// Archive is an explicit action; DELETE is reserved for permanent removal.
+projectRoutes.post(
+  '/:id/archive',
   resolveProjectTenant,
   requirePermission(PERMISSIONS.PROJECT_ARCHIVE),
   projectController.archiveProject,
 );
 
+projectRoutes.delete(
+  '/:id',
+  resolveProjectTenantIncludingDeleted,
+  requirePermission(PERMISSIONS.PROJECT_DELETE),
+  projectController.deleteProject,
+);
+
+// Restore must see the archived row it is bringing back.
 projectRoutes.post(
   '/:id/restore',
-  resolveProjectTenant,
+  resolveProjectTenantIncludingDeleted,
   requirePermission(PERMISSIONS.PROJECT_UPDATE),
   projectController.restoreProject,
 );

@@ -266,7 +266,7 @@ Standardize on:
 Apply to tasks, projects, activity, and (future) user lists. Update services,
 controllers, DTO types, and tests.
 
-### P1-6: Health response
+### [x] P1-6: Health response
 
 Either wrap `/health` in the standard envelope or explicitly document the
 exception. Add `/health/live` and `/health/ready` aliases.
@@ -281,7 +281,7 @@ exception. Add `/health/live` and `/health/ready` aliases.
 `task.routes.ts` and keep `PATCH` (partial + required `version`). If a full
 replace is ever needed, define it explicitly.
 
-### P2-2: Archive is not DELETE
+### [x] P2-2: Archive is not DELETE
 
 `DELETE /projects/:id` soft-archives. Add `POST /projects/:id/archive` (or
 `PATCH { "status": "ARCHIVED" }`) and reserve `DELETE` for permanent removal.
