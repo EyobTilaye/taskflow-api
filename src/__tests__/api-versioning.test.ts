@@ -3,9 +3,10 @@ import { describe, it, expect } from 'vitest';
 import { app } from '../app';
 
 /**
- * P1-1: every module lives under /api/v1. The old unversioned paths must not
- * fall through to a module router (the broad `/api` mount that used to turn a
- * missing route into a 401).
+ * P1-1/P1-2/P1-3: every module lives under /api/v1 on a distinct resource
+ * prefix. Old unversioned paths and the singular organization prefix must not
+ * fall through to a module router, and an unmatched v1 path must stay a 404
+ * instead of being intercepted by blanket authentication.
  */
 describe('API versioning', () => {
   it('does not serve the unversioned API surface', async () => {
@@ -19,5 +20,15 @@ describe('API versioning', () => {
     for (const res of responses) {
       expect(res.status).toBe(404);
     }
+  });
+
+  it('uses the plural organizations prefix', async () => {
+    const singular = await request(app).get('/api/v1/organization');
+    expect(singular.status).toBe(404);
+  });
+
+  it('does not let module auth intercept unmatched v1 paths', async () => {
+    const res = await request(app).get('/api/v1/does-not-exist');
+    expect(res.status).toBe(404);
   });
 });

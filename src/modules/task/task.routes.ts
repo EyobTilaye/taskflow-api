@@ -10,50 +10,52 @@ import {
 import { PERMISSIONS } from '../../shared/auth/permissions';
 import { createTaskSchema, taskListSchema, updateTaskSchema } from './task.dto';
 
-const router = Router();
+// Project-scoped collection routes are mounted under `/projects`.
+const projectTaskRoutes = Router();
+projectTaskRoutes.use(authenticate);
 
-router.use(authenticate);
-
-// Project-scoped task routes
-router.post(
-  '/projects/:projectId/tasks',
+projectTaskRoutes.post(
+  '/:projectId/tasks',
   resolveProjectTenant,
   requirePermission(PERMISSIONS.TASK_CREATE),
   validate(createTaskSchema),
   taskController.createTask,
 );
 
-router.get(
-  '/projects/:projectId/tasks',
+projectTaskRoutes.get(
+  '/:projectId/tasks',
   resolveProjectTenant,
   validate(taskListSchema, 'query'),
   taskController.listTasks,
 );
 
-// Task-scoped routes
-router.get('/tasks/:id', resolveTaskTenant, taskController.getTaskById);
+// Task-scoped item routes are mounted under `/tasks`.
+const taskRoutes = Router();
+taskRoutes.use(authenticate);
 
-router.put(
-  '/tasks/:id',
+taskRoutes.get('/:id', resolveTaskTenant, taskController.getTaskById);
+
+taskRoutes.put(
+  '/:id',
   resolveTaskTenant,
   requirePermission(PERMISSIONS.TASK_UPDATE),
   validate(updateTaskSchema),
   taskController.updateTask,
 );
 
-router.patch(
-  '/tasks/:id',
+taskRoutes.patch(
+  '/:id',
   resolveTaskTenant,
   requirePermission(PERMISSIONS.TASK_UPDATE),
   validate(updateTaskSchema),
   taskController.updateTask,
 );
 
-router.delete(
-  '/tasks/:id',
+taskRoutes.delete(
+  '/:id',
   resolveTaskTenant,
   requirePermission(PERMISSIONS.TASK_DELETE),
   taskController.deleteTask,
 );
 
-export const taskRoutes = router;
+export { projectTaskRoutes, taskRoutes };

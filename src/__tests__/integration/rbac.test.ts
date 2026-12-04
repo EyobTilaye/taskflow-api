@@ -47,16 +47,16 @@ describe('role matrix', () => {
   });
 
   it('admin can update the org and invite, but cannot delete it', async () => {
-    const update = await bearer(admin, 'put', `/api/v1/organization/${org}`).send({ description: 'by admin' });
+    const update = await bearer(admin, 'put', `/api/v1/organizations/${org}`).send({ description: 'by admin' });
     expect(update.status).toBe(200);
 
-    const invite = await bearer(admin, 'post', `/api/v1/organization/${org}/members`).send({
+    const invite = await bearer(admin, 'post', `/api/v1/organizations/${org}/members`).send({
       email: (await registerAndLogin('Admin Invited')).email,
       role: 'GUEST',
     });
     expect(invite.status).toBe(201);
 
-    const remove = await bearer(admin, 'delete', `/api/v1/organization/${org}`);
+    const remove = await bearer(admin, 'delete', `/api/v1/organizations/${org}`);
     expect(remove.status).toBe(403);
   });
 
@@ -92,8 +92,8 @@ describe('role matrix', () => {
 
   it('guest can read but cannot write anything', async () => {
     const reads = [
-      await bearer(guest, 'get', `/api/v1/organization/${org}`),
-      await bearer(guest, 'get', `/api/v1/organization/${org}/members`),
+      await bearer(guest, 'get', `/api/v1/organizations/${org}`),
+      await bearer(guest, 'get', `/api/v1/organizations/${org}/members`),
       await bearer(guest, 'get', `/api/v1/projects/${project}`),
       await bearer(guest, 'get', `/api/v1/tasks/${task}`),
       await bearer(guest, 'get', `/api/v1/projects/${project}/tasks`),
@@ -104,12 +104,12 @@ describe('role matrix', () => {
     }
 
     const writes = [
-      await bearer(guest, 'put', `/api/v1/organization/${org}`).send({ description: 'nope' }),
+      await bearer(guest, 'put', `/api/v1/organizations/${org}`).send({ description: 'nope' }),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/projects`).send({ name: 'Nope' }),
       await bearer(guest, 'post', `/api/v1/projects/${project}/tasks`).send({ title: 'Nope' }),
       await bearer(guest, 'put', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
       await bearer(guest, 'delete', `/api/v1/tasks/${task}`),
-      await bearer(guest, 'post', `/api/v1/organization/${org}/members`).send({
+      await bearer(guest, 'post', `/api/v1/organizations/${org}/members`).send({
         email: 'x@example.com',
         role: 'GUEST',
       }),
@@ -163,18 +163,18 @@ describe('role matrix', () => {
   });
 
   it('member cannot invite, change roles, or remove members', async () => {
-    const invite = await bearer(member, 'post', `/api/v1/organization/${org}/members`).send({
+    const invite = await bearer(member, 'post', `/api/v1/organizations/${org}/members`).send({
       email: 'someone@example.com',
       role: 'MEMBER',
     });
     expect(invite.status).toBe(403);
 
-    const role = await bearer(member, 'put', `/api/v1/organization/${org}/members/${member2.id}/role`).send({
+    const role = await bearer(member, 'put', `/api/v1/organizations/${org}/members/${member2.id}/role`).send({
       role: 'ADMIN',
     });
     expect(role.status).toBe(403);
 
-    const remove = await bearer(member, 'delete', `/api/v1/organization/${org}/members/${member2.id}`);
+    const remove = await bearer(member, 'delete', `/api/v1/organizations/${org}/members/${member2.id}`);
     expect(remove.status).toBe(403);
   });
 
@@ -182,7 +182,7 @@ describe('role matrix', () => {
     const archived = await bearer(owner, 'delete', `/api/v1/projects/${project}`);
     expect(archived.status).toBe(204);
 
-    const removed = await bearer(owner, 'delete', `/api/v1/organization/${org}`);
+    const removed = await bearer(owner, 'delete', `/api/v1/organizations/${org}`);
     expect(removed.status).toBe(204);
   });
 });

@@ -221,12 +221,12 @@ Move user/auth/organization/project routes under `/api/v1`. Keep
 
 Files: `src/app.ts`, every `*.routes.ts`, `src/__tests__/integration/helpers.ts`.
 
-### P1-2: Pluralize organizations
+### [x] P1-2: Pluralize organizations
 
 `/api/organization` → `/api/v1/organizations`. Update the mount, route tests,
 and docs.
 
-### P1-3: Mount modules on distinct prefixes
+### [x] P1-3: Mount modules on distinct prefixes
 
 Create one v1 router (e.g. `src/routes/v1.ts`) that mounts:
 

@@ -1,0 +1,32 @@
+import { Router } from 'express';
+import { authRoutes } from '../modules/auth/auth.routes';
+import { userRoutes } from '../modules/user/user.routes';
+import { organizationRoutes } from '../modules/organization/organization.routes';
+import {
+  organizationProjectRoutes,
+  projectRoutes,
+} from '../modules/project/project.routes';
+import { projectTaskRoutes, taskRoutes } from '../modules/task/task.routes';
+import { activityRoutes } from '../modules/activity/activity.routes';
+
+/**
+ * One versioned API router. Modules are mounted on their resource prefixes so
+ * a blanket `router.use(authenticate)` can only affect that resource — never an
+ * unrelated path under `/api`.
+ */
+const v1 = Router();
+
+v1.use('/auth', authRoutes);
+v1.use('/users', userRoutes);
+
+// Organization-scoped collections stay nested under their parent resource.
+v1.use('/organizations', organizationRoutes);
+v1.use('/organizations', organizationProjectRoutes);
+v1.use('/organizations', activityRoutes);
+
+// Project-scoped collections and flat item routes.
+v1.use('/projects', projectRoutes);
+v1.use('/projects', projectTaskRoutes);
+v1.use('/tasks', taskRoutes);
+
+export { v1 };

@@ -58,7 +58,7 @@ export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> =>
 
 export const createOrganization = async (token: string, name = `Org ${randomUUID().slice(0, 8)}`): Promise<string> => {
   const res = await request(app)
-    .post('/api/v1/organization')
+    .post('/api/v1/organizations')
     .set('authorization', `Bearer ${token}`)
     .send({ name });
   expectStatus(res, 201, `create organization ${name}`);
@@ -99,7 +99,7 @@ export const createMember = async (
 ): Promise<TestUser> => {
   const user = await registerAndLogin(`${role} User`);
   const res = await request(app)
-    .post(`/api/v1/organization/${organizationId}/members`)
+    .post(`/api/v1/organizations/${organizationId}/members`)
     .set('authorization', `Bearer ${ownerToken}`)
     .send({ email: user.email, role });
   expectStatus(res, [200, 201], `invite ${role} ${user.email}`);

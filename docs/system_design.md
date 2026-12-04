@@ -506,8 +506,9 @@ Base URL
 
 /api/v1
 
-Every module is mounted under this prefix. `GET /health` remains a root
-liveness alias and is also exposed at `GET /api/v1/health`.
+Every module is mounted under this prefix through one v1 router. Resource
+prefixes are plural (`/organizations`, `/projects`, `/tasks`), and `GET /health`
+remains a root liveness alias that is also exposed at `GET /api/v1/health`.
 
 Use nouns instead of verbs.
 
@@ -771,7 +772,7 @@ apply extension resolution to it; use static imports instead.
 - The public `GET /api/v1/users/:id` reader and the authenticated global
   `GET /api/v1/users` list were removed. They exposed profiles by id and allowed
   any signed-in user to enumerate every account. Organization member reads stay
-  at `GET /api/v1/organization/:id/members`, which is membership-gated.
+  at `GET /api/v1/organizations/:id/members`, which is membership-gated.
 - `updateUserSchema` is `.strict()` and accepts only `name`, `email`, and
   `avatar`. Privilege-bearing fields are rejected with `400`:
   - `password` changes only through `POST /api/v1/auth/change-password`, which

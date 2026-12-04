@@ -5,13 +5,8 @@ import morgan from 'morgan';
 import { config } from './config/env';
 import { errorHandler } from './shared/middleware/errorHandler';
 import { notFoundHandler } from './shared/middleware/route-not-found.middleware';
-import { userRoutes } from './modules/user/user.routes';
-import { authRoutes } from './modules/auth/auth.routes';
-import { organizationRoutes } from './modules/organization/organization.routes';
-import { projectRoutes } from './modules/project/project.routes';
-import { taskRoutes } from './modules/task/task.routes';
-import { activityRoutes } from './modules/activity/activity.routes';
 import { healthRouter } from './modules/health/health.router';
+import { v1 } from './routes/v1';
 
 export const createApp = () => {
   const app = express();
@@ -33,13 +28,8 @@ export const createApp = () => {
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
 
-  // API routes: one version prefix for every module.
-  app.use('/api/v1/users', userRoutes);
-  app.use('/api/v1/auth', authRoutes);
-  app.use('/api/v1/organization', organizationRoutes);
-  app.use('/api/v1', projectRoutes);
-  app.use('/api/v1', taskRoutes);
-  app.use('/api/v1', activityRoutes);
+  // API routes: one versioned router with distinct resource prefixes.
+  app.use('/api/v1', v1);
 
   // 404 for unmatched routes
   app.use(notFoundHandler);

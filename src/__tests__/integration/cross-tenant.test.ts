@@ -38,14 +38,14 @@ describe('cross-tenant isolation', () => {
 
   it('denies all organization routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
-      ['get', `/api/v1/organization/${orgA}`],
-      ['put', `/api/v1/organization/${orgA}`, { description: 'stolen' }],
-      ['delete', `/api/v1/organization/${orgA}`],
-      ['get', `/api/v1/organization/${orgA}/members`],
-      ['get', `/api/v1/organization/${orgA}/role`],
-      ['post', `/api/v1/organization/${orgA}/members`, { email: 'x@example.com' }],
-      ['put', `/api/v1/organization/${orgA}/members/${alice.id}/role`, { role: 'ADMIN' }],
-      ['delete', `/api/v1/organization/${orgA}/members/${alice.id}`],
+      ['get', `/api/v1/organizations/${orgA}`],
+      ['put', `/api/v1/organizations/${orgA}`, { description: 'stolen' }],
+      ['delete', `/api/v1/organizations/${orgA}`],
+      ['get', `/api/v1/organizations/${orgA}/members`],
+      ['get', `/api/v1/organizations/${orgA}/role`],
+      ['post', `/api/v1/organizations/${orgA}/members`, { email: 'x@example.com' }],
+      ['put', `/api/v1/organizations/${orgA}/members/${alice.id}/role`, { role: 'ADMIN' }],
+      ['delete', `/api/v1/organizations/${orgA}/members/${alice.id}`],
     ];
 
     for (const [method, path, body] of cases) {
@@ -97,7 +97,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('lists only the caller’s own organizations and projects', async () => {
-    const orgs = await asBob(request(app).get('/api/v1/organization'));
+    const orgs = await asBob(request(app).get('/api/v1/organizations'));
     expect(orgs.status).toBe(200);
     const orgIds = orgs.body.data.map((o: { id: string }) => o.id);
     expect(orgIds).toContain(orgB);
@@ -117,7 +117,7 @@ describe('cross-tenant isolation', () => {
     expect(project.status).toBe(404);
 
     const org = await request(app)
-      .get(`/api/v1/organization/${unknown}`)
+      .get(`/api/v1/organizations/${unknown}`)
       .set('authorization', `Bearer ${alice.token}`);
     expect(org.status).toBe(404);
   });
