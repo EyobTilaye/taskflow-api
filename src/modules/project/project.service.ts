@@ -8,6 +8,8 @@ import {
 } from './project.type';
 import { AuthorizationError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
+import { PaginatedResponse } from '../../shared/types';
+import { buildPaginatedResponse } from '../../shared/utils/pagination';
 
 // Helper to generate project key from name
 const generateProjectKey = (name: string): string => {
@@ -129,13 +131,7 @@ export const listProjects = async (
   organizationId: string,
   userId: string,
   params: ProjectListParams
-): Promise<{
-  projects: ProjectResponse[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}> => {
+): Promise<PaginatedResponse<ProjectResponse>> => {
   // Check if user is a member of the organization
   const membership = await organizationRepository.getUserRole(userId, organizationId);
   if (!membership) {
@@ -153,15 +149,7 @@ export const listProjects = async (
     search: params.search,
   });
 
-  const formattedProjects = projects.map(formatProjectResponse);
-
-  return {
-    projects: formattedProjects,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
+  return buildPaginatedResponse(projects.map(formatProjectResponse), total, page, limit);
 };
 
 export const updateProject = async (

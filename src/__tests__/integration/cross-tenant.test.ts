@@ -105,7 +105,13 @@ describe('cross-tenant isolation', () => {
 
     const projects = await asBob(request(app).get(`/api/v1/organizations/${orgB}/projects`));
     expect(projects.status).toBe(200);
-    const projectIds = projects.body.data.projects.map((p: { id: string }) => p.id);
+    expect(Array.isArray(projects.body.data.items)).toBe(true);
+    expect(projects.body.data.pagination).toMatchObject({
+      page: 1,
+      limit: 10,
+      hasPrev: false,
+    });
+    const projectIds = projects.body.data.items.map((p: { id: string }) => p.id);
     expect(projectIds).not.toContain(projectA);
   });
 

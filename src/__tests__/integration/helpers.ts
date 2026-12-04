@@ -42,7 +42,7 @@ const expectStatus = (res: request.Response, expected: number | number[], contex
 export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> => {
   const email = `${randomUUID()}@itest.local`;
   const reg = await request(app)
-    .post('/api/v1/users/register')
+    .post('/api/v1/auth/register')
     .send({ name, email, password: PASSWORD });
   expectStatus(reg, 201, `register ${email}`);
 
@@ -131,16 +131,20 @@ export const getActivity = async (token: string, organizationId: string) => {
     .set('authorization', `Bearer ${token}`);
   expectStatus(res, 200, `get activity ${organizationId}`);
   return res.body.data as {
-    activity: Array<{
+    items: Array<{
       action: string;
       entityId: string;
       entityType: string;
       metadata: Record<string, unknown>;
       actor: { id: string; email: string } | null;
     }>;
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasNext: boolean;
+      hasPrev: boolean;
+    };
   };
 };

@@ -1,3 +1,4 @@
+import { PaginatedResponse } from '../../shared/types';
 
 export interface User {
   id: string;
@@ -44,14 +45,4 @@ export interface UserQueryParams {
 }
 
 
-export interface PaginatedUsersResponse {
-  users: UserResponse[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-    hasNext: boolean;
-    hasPrev: boolean;
-  };
-}
+export type PaginatedUsersResponse = PaginatedResponse<UserResponse>;

@@ -243,7 +243,7 @@ then `app.use('/api/v1', v1)`. This removes the broad `/api/` mount and the
 blanket-auth interception class of bugs (the one already worked around in
 `project.routes.ts`).
 
-### P1-4: Consolidate identity
+### [x] P1-4: Consolidate identity
 
 - Canonical: `GET /api/v1/auth/me` and `POST /api/v1/auth/register` /
   `login` / `refresh` / `logout` / `change-password`.
@@ -251,7 +251,7 @@ blanket-auth interception class of bugs (the one already worked around in
   `/users/me` for profile mutation.
 - Update `helpers.ts` and `auth-contract.test.ts` paths.
 
-### P1-5: One pagination envelope
+### [x] P1-5: One pagination envelope
 
 Standardize on:
 

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import * as userService from './user.service';
 import { sendSuccess } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
-import { RegisterUserDto, UpdateUserDto } from './user.dto';
+import { UpdateUserDto } from './user.dto';
 import { AuthenticationError, BadRequestError } from '../../shared/types/errors';
 
 // Type for authenticated request (will be extended later)
@@ -15,29 +15,8 @@ interface AuthenticatedRequest extends Request {
 
 
 /**
- * POST /api/v1/users/register
- *
- * Creates the account only. Registration is intentionally NOT authentication:
- * this endpoint does not mint tokens. The client obtains an access/refresh
- * token pair from POST /api/v1/auth/login after the account exists.
- */
-export const register = asyncHandler(async (req: Request, res: Response) => {
-
-  const userData = req.body as RegisterUserDto;
-
-  const user = await userService.registerUser(userData);
-
-  sendSuccess(
-    res,
-    user,
-    'User registered successfully. Use POST /api/v1/auth/login to obtain tokens.',
-    201,
-  );
-});
-
-/**
  * Get current user profile
- * GET /api/v1/users/me (also served at /api/v1/users/profile until consolidation)
+ * GET /api/v1/users/me
  *
  * Response: { success, data: UserResponse }
  * Requires: Authentication (userId from token)

@@ -526,6 +526,28 @@ Always return JSON.
 
 Always use HTTP status codes correctly.
 
+### Pagination Envelope
+
+Every list endpoint returns one shape:
+
+```json
+{
+  "items": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 0,
+    "totalPages": 0,
+    "hasNext": false,
+    "hasPrev": false
+  }
+}
+```
+
+This applies to tasks, projects, and activity today, and to any future user
+list. `items` always holds the resource array; pagination metadata lives only
+under `pagination`.
+
 ---
 
 # 16. Error Response
@@ -734,10 +756,13 @@ apply extension resolution to it; use static imports instead.
 
 ## Authentication Contract
 
+- **Identity is consolidated under `/api/v1/auth`.** Registration, login,
+  refresh, logout, the caller's identity (`GET /api/v1/auth/me`), and password
+  changes all live there.
 - **One token-issuing endpoint:** `POST /api/v1/auth/login` is the only place that
   returns an access/refresh token pair. `POST /api/v1/auth/refresh` only rotates
   the access token.
-- **Registration is not authentication.** `POST /api/v1/users/register` creates the
+- **Registration is not authentication.** `POST /api/v1/auth/register` creates the
   account and returns `201 { user }`; it never returns tokens. The client then
   calls `POST /api/v1/auth/login`.
   - Account creation and session establishment stay separate, so unverified or
@@ -764,8 +789,9 @@ apply extension resolution to it; use static imports instead.
 
 - User reads and mutations are self-service only. The caller is resolved from
   the access token; no route accepts a user id from the URL.
-  - `GET /api/v1/users/me` — caller's profile (`/api/v1/users/profile` remains a
-    self-only alias until identity is consolidated under `/api/v1/auth`).
+  `GET /api/v1/auth/me` is the canonical identity read; the `/api/v1/users`
+  routes are self-service profile and verification endpoints.
+  - `GET /api/v1/users/me` — caller's profile.
   - `PATCH /api/v1/users/me` — update `name`, `email`, or `avatar`.
   - `PATCH /api/v1/users/me/avatar` — update the avatar only.
   - `DELETE /api/v1/users/me` — delete the caller's account.

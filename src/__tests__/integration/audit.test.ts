@@ -35,7 +35,7 @@ describe('atomic audit logging', () => {
 
   it('starts with no activity', async () => {
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(0);
+    expect(activity.pagination.total).toBe(0);
   });
 
   it('writes exactly one log with before/after metadata for a status change', async () => {
@@ -43,10 +43,10 @@ describe('atomic audit logging', () => {
     expect(changed.status).toBe(200);
 
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(1);
-    expect(activity.activity).toHaveLength(1);
+    expect(activity.pagination.total).toBe(1);
+    expect(activity.items).toHaveLength(1);
 
-    const entry = activity.activity[0];
+    const entry = activity.items[0];
     expect(entry.action).toBe('task.status_changed');
     expect(entry.entityType).toBe('task');
     expect(entry.entityId).toBe(task);
@@ -59,7 +59,7 @@ describe('atomic audit logging', () => {
     expect(changed.status).toBe(409);
 
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(1);
+    expect(activity.pagination.total).toBe(1);
   });
 
   it('writes no log for a rejected status transition (400)', async () => {
@@ -68,7 +68,7 @@ describe('atomic audit logging', () => {
     expect(res.status).toBe(400);
 
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(1);
+    expect(activity.pagination.total).toBe(1);
   });
 
   it('writes one log per meaningful diff in a single update', async () => {
@@ -81,11 +81,11 @@ describe('atomic audit logging', () => {
     expect(changed.status).toBe(200);
 
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(3);
-    const actions = activity.activity.map((e) => e.action).sort();
+    expect(activity.pagination.total).toBe(3);
+    const actions = activity.items.map((e) => e.action).sort();
     expect(actions).toEqual(['task.due_date_changed', 'task.priority_changed', 'task.status_changed']);
 
-    const due = activity.activity.find((e) => e.action === 'task.due_date_changed');
+    const due = activity.items.find((e) => e.action === 'task.due_date_changed');
     expect(due?.metadata).toEqual({ from: null, to: '2027-06-01T00:00:00.000Z' });
   });
 
@@ -98,8 +98,8 @@ describe('atomic audit logging', () => {
     expect(res.status).toBe(200);
 
     const activity = await getActivity(owner.token, org);
-    expect(activity.total).toBe(4);
-    const assigned = activity.activity.find((e) => e.action === 'task.assigned');
+    expect(activity.pagination.total).toBe(4);
+    const assigned = activity.items.find((e) => e.action === 'task.assigned');
     expect(assigned).toBeDefined();
     expect(assigned?.metadata).toEqual({ from: null, to: owner.id });
   });
@@ -130,7 +130,7 @@ describe('atomic audit logging', () => {
     expect(afterTask?.priority).toBe(beforeTask?.priority);
 
     const afterActivity = await getActivity(owner.token, org);
-    expect(afterActivity.total).toBe(beforeActivity.total);
+    expect(afterActivity.pagination.total).toBe(beforeActivity.pagination.total);
   });
 
   it('records deletion in the same transaction as the soft delete', async () => {
@@ -141,7 +141,7 @@ describe('atomic audit logging', () => {
     expect(del.status).toBe(204);
 
     const after = await getActivity(owner.token, org);
-    expect(after.total - before.total).toBe(1);
+    expect(after.pagination.total - before.pagination.total).toBe(1);
 
     const gone = await request(app)
       .get(`/api/v1/tasks/${task}`)
@@ -149,7 +149,7 @@ describe('atomic audit logging', () => {
     expect(gone.status).toBe(404);
 
     const activity = await getActivity(owner.token, org);
-    const deleted = activity.activity.find((e) => e.action === 'task.deleted');
+    const deleted = activity.items.find((e) => e.action === 'task.deleted');
     expect(deleted).toBeDefined();
     expect(deleted?.entityId).toBe(task);
   });

@@ -1,19 +1,11 @@
 import { Router } from 'express';
 import * as userController from './user.controller';
 import { validate } from '../../shared/middleware/validate';
-import { registerUserSchema, updateUserSchema } from './user.dto';
+import { updateUserSchema } from './user.dto';
 import { authenticate } from '../../shared/middleware/auth';
 
 // Create router instance
 const router = Router();
-
-
-router.post(
-  '/register',
-  validate(registerUserSchema),  // Validate request body against schema
-  userController.register
-);
-
 
 /**
  * Get current user profile
@@ -23,16 +15,10 @@ router.post(
  * Response: Current user's profile
  *
  * The caller is resolved from the access token; user ids are never accepted
- * from the URL. `/profile` remains as an alias until identity is consolidated.
+ * from the URL. Identity lives under `/api/v1/auth` (`register`, `login`, `me`).
  */
 router.get(
   '/me',
-  authenticate,
-  userController.getProfile
-);
-
-router.get(
-  '/profile',
   authenticate,
   userController.getProfile
 );

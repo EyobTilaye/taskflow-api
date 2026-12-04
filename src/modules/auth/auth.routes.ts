@@ -7,16 +7,24 @@ import {
   changePasswordSchema,
 } from './auth.dto';
 import {
+  register,
   login,
   refresh,
   logout,
   getMe,
   changePasswordController,
 } from './auth.controller';
+import { registerUserSchema } from '../user/user.dto';
 
 const router = Router();
 
 // Public routes
+router.post(
+  '/register',
+  validate(registerUserSchema),
+  register
+);
+
 router.post(
   '/login',
   validate(loginSchema),

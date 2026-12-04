@@ -7,13 +7,15 @@ import { assertTestDatabase, PASSWORD } from './helpers';
 /**
  * Option A auth contract:
  * - registration creates an account but never mints tokens
+ * - identity is consolidated under /api/v1/auth
  * - POST /api/v1/auth/login is the single token-issuing endpoint
- * - the legacy POST /api/v1/users/login endpoint is gone
+ * - the legacy /api/v1/users/register, /api/v1/users/profile, and
+ *   /api/v1/users/login endpoints are gone
  */
 const uniqueEmail = () => `${randomUUID()}@itest.local`;
 
 const register = (email: string, name = 'Contract User') =>
-  request(app).post('/api/v1/users/register').send({ name, email, password: PASSWORD });
+  request(app).post('/api/v1/auth/register').send({ name, email, password: PASSWORD });
 
 const login = (email: string, password = PASSWORD) =>
   request(app).post('/api/v1/auth/login').send({ email, password });
@@ -42,6 +44,18 @@ describe('auth contract', () => {
       .send({ email: uniqueEmail(), password: PASSWORD });
 
     expect(res.status).toBe(404);
+  });
+
+  it('removed the legacy user registration and profile endpoints', async () => {
+    const email = uniqueEmail();
+
+    const register = await request(app)
+      .post('/api/v1/users/register')
+      .send({ name: 'Legacy User', email, password: PASSWORD });
+    expect(register.status).toBe(404);
+
+    const profile = await request(app).get('/api/v1/users/profile');
+    expect(profile.status).toBe(404);
   });
 
   it('auth/login is the single token-issuing endpoint', async () => {

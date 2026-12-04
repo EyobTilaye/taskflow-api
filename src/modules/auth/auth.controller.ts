@@ -10,7 +10,27 @@ import {
   changePassword,
 } from './auth.service';
 import { logger } from '../../shared/utils/logger/logger';
-import { getUserById } from '../user/user.service';
+import { getUserById, registerUser } from '../user/user.service';
+import { RegisterUserDto } from '../user/user.dto';
+
+/**
+ * Register controller
+ * POST /api/v1/auth/register
+ *
+ * Creates the account only. Registration is intentionally NOT authentication:
+ * this endpoint does not mint tokens. The client obtains an access/refresh
+ * token pair from POST /api/v1/auth/login after the account exists.
+ */
+export const register = asyncHandler(async (req: Request, res: Response) => {
+  const user = await registerUser(req.body as RegisterUserDto);
+
+  sendSuccess(
+    res,
+    user,
+    'User registered successfully. Use POST /api/v1/auth/login to obtain tokens.',
+    201,
+  );
+});
 
 /**
  * Login controller
