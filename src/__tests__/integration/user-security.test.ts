@@ -21,10 +21,10 @@ describe('user module security', () => {
 
   it('requires authentication for every self-service user route', async () => {
     const requests = [
-      request(app).get('/api/users/me'),
-      request(app).patch('/api/users/me').send({ name: 'Anonymous' }),
-      request(app).delete('/api/users/me'),
-      request(app).patch('/api/users/me/avatar').send({ avatar: null }),
+      request(app).get('/api/v1/users/me'),
+      request(app).patch('/api/v1/users/me').send({ name: 'Anonymous' }),
+      request(app).delete('/api/v1/users/me'),
+      request(app).patch('/api/v1/users/me/avatar').send({ avatar: null }),
     ];
 
     for (const res of await Promise.all(requests)) {
@@ -35,32 +35,32 @@ describe('user module security', () => {
 
   it('removes the public user reader and the global user list', async () => {
     const byId = await request(app)
-      .get(`/api/users/${alice.id}`)
+      .get(`/api/v1/users/${alice.id}`)
       .set('authorization', `Bearer ${bob.token}`);
     expect(byId.status).toBe(404);
 
     const list = await request(app)
-      .get('/api/users')
+      .get('/api/v1/users')
       .set('authorization', `Bearer ${bob.token}`);
     expect(list.status).toBe(404);
   });
 
   it('removes the id-based update and delete variants', async () => {
     const update = await request(app)
-      .put(`/api/users/${bob.id}`)
+      .put(`/api/v1/users/${bob.id}`)
       .set('authorization', `Bearer ${bob.token}`)
       .send({ name: 'Renamed Bob' });
     expect(update.status).toBe(404);
 
     const remove = await request(app)
-      .delete(`/api/users/${bob.id}`)
+      .delete(`/api/v1/users/${bob.id}`)
       .set('authorization', `Bearer ${bob.token}`);
     expect(remove.status).toBe(404);
   });
 
   it('returns only the caller from GET /users/me', async () => {
     const res = await request(app)
-      .get('/api/users/me')
+      .get('/api/v1/users/me')
       .set('authorization', `Bearer ${alice.token}`);
 
     expect(res.status).toBe(200);
@@ -70,13 +70,13 @@ describe('user module security', () => {
 
   it('rejects isVerified and password on the user update endpoint', async () => {
     const verify = await request(app)
-      .patch('/api/users/me')
+      .patch('/api/v1/users/me')
       .set('authorization', `Bearer ${alice.token}`)
       .send({ isVerified: true });
     expect(verify.status).toBe(400);
 
     const password = await request(app)
-      .patch('/api/users/me')
+      .patch('/api/v1/users/me')
       .set('authorization', `Bearer ${alice.token}`)
       .send({ password: 'AnotherPassword1' });
     expect(password.status).toBe(400);
@@ -84,7 +84,7 @@ describe('user module security', () => {
 
   it('allows the caller to update their own profile fields', async () => {
     const res = await request(app)
-      .patch('/api/users/me')
+      .patch('/api/v1/users/me')
       .set('authorization', `Bearer ${alice.token}`)
       .send({ name: 'Alice Updated' });
 

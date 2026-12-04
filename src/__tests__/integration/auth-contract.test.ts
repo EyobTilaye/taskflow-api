@@ -7,16 +7,16 @@ import { assertTestDatabase, PASSWORD } from './helpers';
 /**
  * Option A auth contract:
  * - registration creates an account but never mints tokens
- * - POST /api/auth/login is the single token-issuing endpoint
- * - the legacy POST /api/users/login endpoint is gone
+ * - POST /api/v1/auth/login is the single token-issuing endpoint
+ * - the legacy POST /api/v1/users/login endpoint is gone
  */
 const uniqueEmail = () => `${randomUUID()}@itest.local`;
 
 const register = (email: string, name = 'Contract User') =>
-  request(app).post('/api/users/register').send({ name, email, password: PASSWORD });
+  request(app).post('/api/v1/users/register').send({ name, email, password: PASSWORD });
 
 const login = (email: string, password = PASSWORD) =>
-  request(app).post('/api/auth/login').send({ email, password });
+  request(app).post('/api/v1/auth/login').send({ email, password });
 
 describe('auth contract', () => {
   beforeAll(() => {
@@ -72,7 +72,7 @@ describe('auth contract', () => {
     const loggedIn = await login(email);
 
     const res = await request(app)
-      .post('/api/auth/refresh')
+      .post('/api/v1/auth/refresh')
       .send({ refreshToken: loggedIn.body.data.tokens.refreshToken });
 
     expect(res.status).toBe(200);

@@ -15,11 +15,11 @@ interface AuthenticatedRequest extends Request {
 
 
 /**
- * POST /api/users/register
+ * POST /api/v1/users/register
  *
  * Creates the account only. Registration is intentionally NOT authentication:
  * this endpoint does not mint tokens. The client obtains an access/refresh
- * token pair from POST /api/auth/login after the account exists.
+ * token pair from POST /api/v1/auth/login after the account exists.
  */
 export const register = asyncHandler(async (req: Request, res: Response) => {
 
@@ -30,14 +30,14 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(
     res,
     user,
-    'User registered successfully. Use POST /api/auth/login to obtain tokens.',
+    'User registered successfully. Use POST /api/v1/auth/login to obtain tokens.',
     201,
   );
 });
 
 /**
  * Get current user profile
- * GET /api/users/me (also served at /api/users/profile until consolidation)
+ * GET /api/v1/users/me (also served at /api/v1/users/profile until consolidation)
  *
  * Response: { success, data: UserResponse }
  * Requires: Authentication (userId from token)
@@ -58,7 +58,7 @@ export const getProfile = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
 /**
  * Update current user
- * PATCH /api/users/me
+ * PATCH /api/v1/users/me
  *
  * Request Body: { name?, email?, avatar? }
  * Response: { success, data: UserResponse }
@@ -80,7 +80,7 @@ export const updateUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
 /**
  * Delete current user
- * DELETE /api/users/me
+ * DELETE /api/v1/users/me
  *
  * Response: { success, data: null }
  * Requires: Authentication (self only, resolved from the token)
@@ -99,7 +99,7 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
 /**
  * Verify email
- * POST /api/users/verify-email
+ * POST /api/v1/users/verify-email
  * 
  * Response: { success, data: UserResponse }
  * Requires: Authentication
@@ -122,7 +122,7 @@ export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: R
 
 /**
  * Update avatar
- * PATCH /api/users/me/avatar
+ * PATCH /api/v1/users/me/avatar
  *
  * Request Body: { avatar: string | null }
  * Response: { success, data: UserResponse }

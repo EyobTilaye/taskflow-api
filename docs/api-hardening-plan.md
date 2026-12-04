@@ -214,7 +214,7 @@ Acceptance: `npm run lint` exits 0 on the current tree.
 
 ## P1 — Consistency
 
-### P1-1: Version the whole surface
+### [x] P1-1: Version the whole surface
 
 Move user/auth/organization/project routes under `/api/v1`. Keep
 `/health` as a root liveness alias and also expose `/api/v1/health`.

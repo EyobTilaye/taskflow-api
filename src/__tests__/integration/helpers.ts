@@ -42,11 +42,11 @@ const expectStatus = (res: request.Response, expected: number | number[], contex
 export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> => {
   const email = `${randomUUID()}@itest.local`;
   const reg = await request(app)
-    .post('/api/users/register')
+    .post('/api/v1/users/register')
     .send({ name, email, password: PASSWORD });
   expectStatus(reg, 201, `register ${email}`);
 
-  const login = await request(app).post('/api/auth/login').send({ email, password: PASSWORD });
+  const login = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
   expectStatus(login, 200, `login ${email}`);
 
   return {
@@ -58,7 +58,7 @@ export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> =>
 
 export const createOrganization = async (token: string, name = `Org ${randomUUID().slice(0, 8)}`): Promise<string> => {
   const res = await request(app)
-    .post('/api/organization')
+    .post('/api/v1/organization')
     .set('authorization', `Bearer ${token}`)
     .send({ name });
   expectStatus(res, 201, `create organization ${name}`);
@@ -71,7 +71,7 @@ export const createProject = async (
   name = `Project ${randomUUID().slice(0, 8)}`,
 ): Promise<string> => {
   const res = await request(app)
-    .post(`/api/organizations/${organizationId}/projects`)
+    .post(`/api/v1/organizations/${organizationId}/projects`)
     .set('authorization', `Bearer ${token}`)
     .send({ name });
   expectStatus(res, 201, `create project ${name}`);
@@ -99,7 +99,7 @@ export const createMember = async (
 ): Promise<TestUser> => {
   const user = await registerAndLogin(`${role} User`);
   const res = await request(app)
-    .post(`/api/organization/${organizationId}/members`)
+    .post(`/api/v1/organization/${organizationId}/members`)
     .set('authorization', `Bearer ${ownerToken}`)
     .send({ email: user.email, role });
   expectStatus(res, [200, 201], `invite ${role} ${user.email}`);

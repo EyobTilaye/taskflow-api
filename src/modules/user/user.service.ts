@@ -127,7 +127,7 @@ export const updateUser = async (
   }
 
   // Password changes and email verification are deliberately not handled here.
-  // Passwords go through POST /api/auth/change-password (current-password
+  // Passwords go through POST /api/v1/auth/change-password (current-password
   // check); isVerified is written only by the server-side verification flow.
 
   // 3. If no fields to update, return existing user

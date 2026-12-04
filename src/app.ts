@@ -29,14 +29,15 @@ export const createApp = () => {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-  // Health check
+  // Health check: root liveness alias plus the versioned API surface.
   app.use('/health', healthRouter);
+  app.use('/api/v1/health', healthRouter);
 
-  // API routes
-  app.use('/api/users/', userRoutes);
-  app.use('/api/auth/', authRoutes);
-  app.use('/api/organization/', organizationRoutes);
-  app.use('/api/', projectRoutes);
+  // API routes: one version prefix for every module.
+  app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/organization', organizationRoutes);
+  app.use('/api/v1', projectRoutes);
   app.use('/api/v1', taskRoutes);
   app.use('/api/v1', activityRoutes);
 

@@ -38,14 +38,14 @@ describe('cross-tenant isolation', () => {
 
   it('denies all organization routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
-      ['get', `/api/organization/${orgA}`],
-      ['put', `/api/organization/${orgA}`, { description: 'stolen' }],
-      ['delete', `/api/organization/${orgA}`],
-      ['get', `/api/organization/${orgA}/members`],
-      ['get', `/api/organization/${orgA}/role`],
-      ['post', `/api/organization/${orgA}/members`, { email: 'x@example.com' }],
-      ['put', `/api/organization/${orgA}/members/${alice.id}/role`, { role: 'ADMIN' }],
-      ['delete', `/api/organization/${orgA}/members/${alice.id}`],
+      ['get', `/api/v1/organization/${orgA}`],
+      ['put', `/api/v1/organization/${orgA}`, { description: 'stolen' }],
+      ['delete', `/api/v1/organization/${orgA}`],
+      ['get', `/api/v1/organization/${orgA}/members`],
+      ['get', `/api/v1/organization/${orgA}/role`],
+      ['post', `/api/v1/organization/${orgA}/members`, { email: 'x@example.com' }],
+      ['put', `/api/v1/organization/${orgA}/members/${alice.id}/role`, { role: 'ADMIN' }],
+      ['delete', `/api/v1/organization/${orgA}/members/${alice.id}`],
     ];
 
     for (const [method, path, body] of cases) {
@@ -58,13 +58,13 @@ describe('cross-tenant isolation', () => {
 
   it('denies all project routes to a non-member with 404', async () => {
     const cases: Array<[string, string, unknown?]> = [
-      ['get', `/api/organizations/${orgA}/projects`],
-      ['post', `/api/organizations/${orgA}/projects`, { name: 'intruder project' }],
-      ['get', `/api/organizations/${orgA}/projects/stats`],
-      ['get', `/api/projects/${projectA}`],
-      ['put', `/api/projects/${projectA}`, { description: 'stolen' }],
-      ['delete', `/api/projects/${projectA}`],
-      ['post', `/api/projects/${projectA}/restore`],
+      ['get', `/api/v1/organizations/${orgA}/projects`],
+      ['post', `/api/v1/organizations/${orgA}/projects`, { name: 'intruder project' }],
+      ['get', `/api/v1/organizations/${orgA}/projects/stats`],
+      ['get', `/api/v1/projects/${projectA}`],
+      ['put', `/api/v1/projects/${projectA}`, { description: 'stolen' }],
+      ['delete', `/api/v1/projects/${projectA}`],
+      ['post', `/api/v1/projects/${projectA}/restore`],
     ];
 
     for (const [method, path, body] of cases) {
@@ -97,13 +97,13 @@ describe('cross-tenant isolation', () => {
   });
 
   it('lists only the caller’s own organizations and projects', async () => {
-    const orgs = await asBob(request(app).get('/api/organization'));
+    const orgs = await asBob(request(app).get('/api/v1/organization'));
     expect(orgs.status).toBe(200);
     const orgIds = orgs.body.data.map((o: { id: string }) => o.id);
     expect(orgIds).toContain(orgB);
     expect(orgIds).not.toContain(orgA);
 
-    const projects = await asBob(request(app).get(`/api/organizations/${orgB}/projects`));
+    const projects = await asBob(request(app).get(`/api/v1/organizations/${orgB}/projects`));
     expect(projects.status).toBe(200);
     const projectIds = projects.body.data.projects.map((p: { id: string }) => p.id);
     expect(projectIds).not.toContain(projectA);
@@ -112,12 +112,12 @@ describe('cross-tenant isolation', () => {
   it('returns 404 (not data) for unknown ids inside the caller’s own tenant scope', async () => {
     const unknown = randomUUID();
     const project = await request(app)
-      .get(`/api/projects/${unknown}`)
+      .get(`/api/v1/projects/${unknown}`)
       .set('authorization', `Bearer ${alice.token}`);
     expect(project.status).toBe(404);
 
     const org = await request(app)
-      .get(`/api/organization/${unknown}`)
+      .get(`/api/v1/organization/${unknown}`)
       .set('authorization', `Bearer ${alice.token}`);
     expect(org.status).toBe(404);
   });

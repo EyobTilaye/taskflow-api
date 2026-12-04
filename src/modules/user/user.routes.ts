@@ -17,7 +17,7 @@ router.post(
 
 /**
  * Get current user profile
- * GET /api/users/me
+ * GET /api/v1/users/me
  *
  * Headers: Authorization: Bearer <token>
  * Response: Current user's profile
@@ -39,7 +39,7 @@ router.get(
 
 /**
  * Verify email
- * POST /api/users/verify-email
+ * POST /api/v1/users/verify-email
  * 
  * Headers: Authorization: Bearer <token>
  * Verifies the authenticated user's email
@@ -52,7 +52,7 @@ router.post(
 
 /**
  * Update current user
- * PATCH /api/users/me
+ * PATCH /api/v1/users/me
  *
  * Headers: Authorization: Bearer <token>
  * Request Body: { name?, email?, avatar? }
@@ -68,7 +68,7 @@ router.patch(
 
 /**
  * Delete current user
- * DELETE /api/users/me
+ * DELETE /api/v1/users/me
  *
  * Headers: Authorization: Bearer <token>
  * Note: The caller can only delete their own account.
@@ -81,7 +81,7 @@ router.delete(
 
 /**
  * Update avatar
- * PATCH /api/users/me/avatar
+ * PATCH /api/v1/users/me/avatar
  *
  * Headers: Authorization: Bearer <token>
  * Request Body: { avatar: string | null }

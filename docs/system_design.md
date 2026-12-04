@@ -506,6 +506,9 @@ Base URL
 
 /api/v1
 
+Every module is mounted under this prefix. `GET /health` remains a root
+liveness alias and is also exposed at `GET /api/v1/health`.
+
 Use nouns instead of verbs.
 
 Good
@@ -730,12 +733,12 @@ apply extension resolution to it; use static imports instead.
 
 ## Authentication Contract
 
-- **One token-issuing endpoint:** `POST /api/auth/login` is the only place that
-  returns an access/refresh token pair. `POST /api/auth/refresh` only rotates
+- **One token-issuing endpoint:** `POST /api/v1/auth/login` is the only place that
+  returns an access/refresh token pair. `POST /api/v1/auth/refresh` only rotates
   the access token.
-- **Registration is not authentication.** `POST /api/users/register` creates the
+- **Registration is not authentication.** `POST /api/v1/users/register` creates the
   account and returns `201 { user }`; it never returns tokens. The client then
-  calls `POST /api/auth/login`.
+  calls `POST /api/v1/auth/login`.
   - Account creation and session establishment stay separate, so unverified or
     mistyped addresses never receive a session, and future gates (email
     verification, terms acceptance, admin approval, CAPTCHA, stricter rate
@@ -744,7 +747,7 @@ apply extension resolution to it; use static imports instead.
     module instead of being duplicated across user endpoints.
 - **Legacy `POST /api/users/login` was removed** (breaking change). It returned
   a user but no tokens, which made it a trap for clients. Call
-  `POST /api/auth/login` instead.
+  `POST /api/v1/auth/login` instead.
 - **Email verification:** `config.auth.requireEmailVerification` (env
   `REQUIRE_EMAIL_VERIFICATION`) is checked in `validateCredentials` after the
   password check. It defaults to `false` because this project does not yet send
@@ -760,18 +763,18 @@ apply extension resolution to it; use static imports instead.
 
 - User reads and mutations are self-service only. The caller is resolved from
   the access token; no route accepts a user id from the URL.
-  - `GET /api/users/me` — caller's profile (`/api/users/profile` remains a
+  - `GET /api/v1/users/me` — caller's profile (`/api/v1/users/profile` remains a
     self-only alias until identity is consolidated under `/api/v1/auth`).
-  - `PATCH /api/users/me` — update `name`, `email`, or `avatar`.
-  - `PATCH /api/users/me/avatar` — update the avatar only.
-  - `DELETE /api/users/me` — delete the caller's account.
-- The public `GET /api/users/:id` reader and the authenticated global
-  `GET /api/users` list were removed. They exposed profiles by id and allowed
+  - `PATCH /api/v1/users/me` — update `name`, `email`, or `avatar`.
+  - `PATCH /api/v1/users/me/avatar` — update the avatar only.
+  - `DELETE /api/v1/users/me` — delete the caller's account.
+- The public `GET /api/v1/users/:id` reader and the authenticated global
+  `GET /api/v1/users` list were removed. They exposed profiles by id and allowed
   any signed-in user to enumerate every account. Organization member reads stay
-  at `GET /api/organization/:id/members`, which is membership-gated.
+  at `GET /api/v1/organization/:id/members`, which is membership-gated.
 - `updateUserSchema` is `.strict()` and accepts only `name`, `email`, and
   `avatar`. Privilege-bearing fields are rejected with `400`:
-  - `password` changes only through `POST /api/auth/change-password`, which
+  - `password` changes only through `POST /api/v1/auth/change-password`, which
     verifies the current password.
   - `isVerified` is written only by the server-side email-verification flow.
 
