@@ -8,6 +8,7 @@ import {
 } from '../modules/project/project.routes';
 import { projectTaskRoutes, taskRoutes } from '../modules/task/task.routes';
 import { activityRoutes } from '../modules/activity/activity.routes';
+import { writeRateLimiter } from '../shared/middleware/rateLimit';
 
 /**
  * One versioned API router. Modules are mounted on their resource prefixes so
@@ -17,6 +18,10 @@ import { activityRoutes } from '../modules/activity/activity.routes';
 const v1 = Router();
 
 v1.use('/auth', authRoutes);
+
+// Auth keeps its own strict buckets; all remaining writes get a moderate limit.
+v1.use(writeRateLimiter);
+
 v1.use('/users', userRoutes);
 
 // Organization-scoped collections stay nested under their parent resource.
