@@ -33,6 +33,37 @@ Represents a person who can log into the system.
 
 ---
 
+## RefreshToken
+
+Stores the server-side state required to rotate and revoke refresh tokens.
+
+Stores:
+
+- SHA-256 hash of the raw token (never the token itself)
+- User
+- Family id (all rotations from one login share it)
+- Expiry and revocation timestamp
+- `replacedBy` (the token that rotation issued)
+
+Every refresh rotates the token; replaying a revoked token revokes the family.
+Password changes revoke every token for the user.
+
+---
+
+## IdempotencyKey
+
+Stores replayable responses for POST creates carrying an `Idempotency-Key`.
+
+Stores:
+
+- Owner user + client key (unique together)
+- Method and path of the original request
+- Hash of the request payload
+- Status code and JSON response body
+- Expiry (short TTL, default 24h)
+
+---
+
 ## Organization
 
 Represents a company, team, or workspace.
@@ -67,8 +98,9 @@ Stores:
 - Flexible settings (JSON, defaults to `{}`)
 - Creator (`createdBy`, nullable for legacy rows)
 
-A project key is unique within its organization, enforced by the database
-(`UNIQUE (organizationId, key)`), not only by application logic.
+A project key is unique among *active* projects in its organization, enforced
+by a partial unique index (`(organizationId, key) WHERE "deletedAt" IS NULL`),
+not only by application logic. Archiving a project releases its key.
 
 ---
 
@@ -237,9 +269,35 @@ Indexes:
 - organizationId
 - status
 
+Unique (partial — only live rows):
+
+- (organizationId, key) WHERE `deletedAt IS NULL`
+
+---
+
+## RefreshToken
+
+Indexes:
+
+- userId
+- familyId
+- expiresAt
+
 Unique:
 
-- (organizationId, key)
+- tokenHash
+
+---
+
+## IdempotencyKey
+
+Indexes:
+
+- expiresAt
+
+Unique:
+
+- (userId, key)
 
 ---
 

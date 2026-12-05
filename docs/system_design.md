@@ -777,9 +777,10 @@ apply extension resolution to it; use static imports instead.
 - **Identity is consolidated under `/api/v1/auth`.** Registration, login,
   refresh, logout, the caller's identity (`GET /api/v1/auth/me`), and password
   changes all live there.
-- **One token-issuing endpoint:** `POST /api/v1/auth/login` is the only place that
-  returns an access/refresh token pair. `POST /api/v1/auth/refresh` only rotates
-  the access token.
+- **One login endpoint:** `POST /api/v1/auth/login` establishes a session and
+  returns an access/refresh token pair. `POST /api/v1/auth/refresh` rotates the
+  pair: the presented refresh token is revoked and replaced with a new refresh
+  token alongside a new access token.
 - **Registration is not authentication.** `POST /api/v1/auth/register` creates the
   account and returns `201 { user }`; it never returns tokens. The client then
   calls `POST /api/v1/auth/login`.
@@ -798,8 +799,9 @@ apply extension resolution to it; use static imports instead.
   email; enabling it before a verification-link flow exists would lock new
   accounts out of the API.
 - **Token storage guidance:** access tokens are short-lived and may be held in
-  memory; refresh tokens are long-lived and, for browser clients, should be
-  stored in an `HttpOnly; Secure; SameSite` cookie rather than `localStorage`.
+  memory; refresh tokens are long-lived. Browser clients receive the refresh
+  token only as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to
+  `/api/v1/auth`; mobile/API clients read it from the JSON response body.
 - Login normalizes the email to lowercase/trimmed before lookup, so it matches
   the normalized address stored at registration.
 
@@ -833,6 +835,77 @@ apply extension resolution to it; use static imports instead.
   id exists.
 - `403` is reserved for a caller who is a member of the organization but lacks
   the required permission (`requirePermission`).
+
+## Production Hardening (P3)
+
+### Refresh Token Rotation and Revocation
+
+- `refresh_tokens` stores only a SHA-256 hash of each refresh token, plus
+  `userId`, `familyId`, `expiresAt`, `revokedAt`, and `replacedBy`. Raw tokens
+  are never persisted.
+- Login starts a token family. Every `POST /api/v1/auth/refresh` rotates the
+  refresh token inside the same family: the old row is revoked with
+  `replacedBy` pointing at the new row, and the response contains a new access
+  and refresh token.
+- `POST /api/v1/auth/logout` revokes the presented refresh token (body or
+  cookie) and clears the cookie.
+- `POST /api/v1/auth/change-password` revokes every refresh token for the user,
+  forcing a fresh login on all devices.
+- Reuse detection: presenting a revoked token revokes every still-active token
+  in its family and returns `401`. Concurrent rotations use a conditional
+  revoke so only one request can win.
+
+### Browser Cookie Storage
+
+- The login and refresh responses set `tf_refresh_token` with
+  `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` and a max-age derived
+  from `JWT_REFRESH_EXPIRY`.
+- The token pair is still returned in the JSON body for mobile/API clients.
+  `POST /api/v1/auth/refresh` accepts either source.
+
+### Rate Limiting
+
+- `express-rate-limit` guards the auth endpoints with strict per-IP buckets
+  (login, register, refresh) and all other v1 writes with a moderate bucket.
+- Limits are configurable through `RATE_LIMIT_*` env vars and return `429` with
+  `{ "code": "RATE_LIMITED" }`. Test runs use relaxed defaults unless an env
+  var is explicitly set.
+
+### Request IDs
+
+- `X-Request-Id` is echoed on every response. A syntactically safe inbound id
+  is preserved; otherwise a UUID is generated. The id is attached to request
+  logs and to error response bodies.
+
+### Idempotency Keys
+
+- `POST` create endpoints for organizations, projects, and tasks accept an
+  optional `Idempotency-Key` header.
+- Keys are scoped to the authenticated user and persist the status code and
+  response body for `IDEMPOTENCY_TTL_MS` (default 24h). Replaying the same key
+  and payload returns the original response with `Idempotent-Replayed: true`;
+  reusing a key for a different request returns `409`.
+
+### OpenAPI Contract
+
+- The committed contract is `docs/openapi.json`, generated from
+  `src/docs/openapi.ts` with `npm run openapi:generate`.
+- It is served at `GET /api/v1/docs` (and `/api/v1/openapi.json`), with relative
+  paths and `servers: [{ "url": "/api/v1" }]`.
+
+### Soft Delete and Project Keys
+
+- The unique project key is a partial index
+  (`projects_organizationId_key_active_key ... WHERE "deletedAt" IS NULL`).
+  Archiving a project therefore releases its key for a new active project.
+- Restoring an archived project whose key was reused can conflict at the
+  database level; the API surfaces that as `409`.
+
+### CI
+
+- `.github/workflows/ci.yml` runs `npm ci`, Prisma generate/migrate, typecheck,
+  lint, tests, and build against a PostgreSQL service database
+  (`taskflow_test`).
 
 ## Optimistic Concurrency (Task)
 
@@ -889,7 +962,10 @@ See `docs/phase-1-plan.md` for the implementation contract.
   (self-service reads/mutations, no global user list, privilege-field
   rejection), `rbac` (role matrix per permission group), `occ`
   (400/409/stale-write/parallel writers), `audit` (one log per diff, rollback on
-  forced failure, immutable log API).
+  forced failure, immutable log API), `auth-hardening` (rotation, replay,
+  logout revocation, password revocation, cookie storage), `rate-limit` (429 +
+  `RATE_LIMITED`), and `production-hardening` (OpenAPI, idempotency, request ids,
+  partial project-key index).
 - Verification before commit: `npx tsc --noEmit`, `npm run lint`,
   `npx vitest run`, `npm run build`.
 - Tests create uniquely-addressed users/orgs per case instead of truncating,

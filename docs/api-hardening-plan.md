@@ -320,7 +320,7 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
 
 ## P3 — Production hardening
 
-### P3-1: Refresh rotation + revocation
+### [x] P3-1: Refresh rotation + revocation
 
 - Add a `refresh_tokens` table (hashed token, `userId`, `expiresAt`,
   `revokedAt`, optional `replacedBy`) or a `User.tokenVersion` counter.
@@ -329,21 +329,21 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
 - `POST /change-password` revokes all of the user's refresh tokens.
 - Add reuse detection: a revoked token presented again revokes the family.
 
-### P3-2: Refresh token storage for browsers
+### [x] P3-2: Refresh token storage for browsers
 
 - Web: `HttpOnly; Secure; SameSite=Strict` cookie.
 - Mobile/API: body, documented.
 - Keep the access token short-lived (`15m`) and out of `localStorage` where
   possible.
 
-### P3-3: Rate limiting
+### [x] P3-3: Rate limiting
 
 `express-rate-limit` is already installed. Apply:
 - strict limits on `/auth/login`, `/auth/register`, `/auth/refresh`;
 - moderate limits on writes;
 - return `429` with `code: "RATE_LIMITED"`.
 
-### P3-4: OpenAPI contract
+### [x] P3-4: OpenAPI contract
 
 - Generate an OpenAPI 3.1 document from the Zod schemas (e.g.
   `@asteasolutions/zod-to-openapi`) or hand-write it.
@@ -351,24 +351,24 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
   contract. This is the highest-leverage fix for the "which login do I call?"
   class of bugs.
 
-### P3-5: Idempotency keys
+### [x] P3-5: Idempotency keys
 
 Accept `Idempotency-Key` on `POST` create endpoints; store the key + response
 for a short TTL to prevent duplicate orgs/projects/tasks on retry.
 
-### P3-6: Request ids
+### [x] P3-6: Request ids
 
 Generate a `requestId` per request, echo it in `X-Request-Id`, and include it in
 logs and error responses.
 
-### P3-7: Soft delete vs unique keys
+### [x] P3-7: Soft delete vs unique keys
 
 `Project` has a unique `(organizationId, key)`. An archived project keeps its
 key, so re-creating the same key conflicts. Add a partial unique index
 `WHERE deleted_at IS NULL` (Prisma: raw migration SQL) or document the suffix
 behavior.
 
-### P3-8: CI
+### [x] P3-8: CI
 
 Add a GitHub Actions workflow running:
 
