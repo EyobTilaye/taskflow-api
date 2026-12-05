@@ -12,6 +12,7 @@ import * as organizationController from './organization.controller';
 import { authenticate } from '../../shared/middleware/auth';
 import { requireOrgMembership, requirePermission } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
+import { idempotency } from '../../shared/middleware/idempotency';
 
 const router = Router();
 
@@ -20,6 +21,7 @@ router.use(authenticate);
 // Organization CRUD
 router.post(
   '/',
+  idempotency(),
   validate(createOrganizationSchema),
   organizationController.createOrganizationHandler,
 );

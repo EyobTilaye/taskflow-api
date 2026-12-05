@@ -9,6 +9,7 @@ import {
   resolveProjectTenantIncludingDeleted,
 } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
+import { idempotency } from '../../shared/middleware/idempotency';
 import {
   createProjectSchema,
   updateProjectSchema,
@@ -23,6 +24,7 @@ organizationProjectRoutes.post(
   '/:organizationId/projects',
   requireOrgMembership('organizationId'),
   requirePermission(PERMISSIONS.PROJECT_CREATE),
+  idempotency(),
   validate(createProjectSchema),
   projectController.createProject,
 );

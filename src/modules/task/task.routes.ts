@@ -8,6 +8,7 @@ import {
   resolveTaskTenant,
 } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
+import { idempotency } from '../../shared/middleware/idempotency';
 import { createTaskSchema, taskListSchema, updateTaskSchema } from './task.dto';
 
 // Project-scoped collection routes are mounted under `/projects`.
@@ -18,6 +19,7 @@ projectTaskRoutes.post(
   '/:projectId/tasks',
   resolveProjectTenant,
   requirePermission(PERMISSIONS.TASK_CREATE),
+  idempotency(),
   validate(createTaskSchema),
   taskController.createTask,
 );
