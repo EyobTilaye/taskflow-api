@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 import { config } from './config/env';
 import { errorHandler } from './shared/middleware/errorHandler';
 import { notFoundHandler } from './shared/middleware/route-not-found.middleware';
@@ -23,6 +24,7 @@ export const createApp = () => {
   // Body parsing
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(cookieParser());
 
   // Health check: root liveness alias plus the versioned API surface.
   app.use('/health', healthRouter);

@@ -80,17 +80,20 @@ describe('auth contract', () => {
     expect(res.body.data.user.email).toBe(email);
   });
 
-  it('refresh exchanges a refresh token for a new access token', async () => {
+  it('refresh rotates the pair and returns a new access + refresh token', async () => {
     const email = uniqueEmail();
     await register(email);
     const loggedIn = await login(email);
+    const original = loggedIn.body.data.tokens.refreshToken as string;
 
     const res = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken: loggedIn.body.data.tokens.refreshToken });
+      .send({ refreshToken: original });
 
     expect(res.status).toBe(200);
     expect(typeof res.body.data.accessToken).toBe('string');
+    expect(typeof res.body.data.refreshToken).toBe('string');
+    expect(res.body.data.refreshToken).not.toBe(original);
   });
 
   it('rejects bad credentials with a generic 401', async () => {

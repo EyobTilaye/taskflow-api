@@ -8,10 +8,27 @@ import {
   refreshAccessToken,
   validateCredentials,
   changePassword,
+  revokeRefreshToken,
 } from './auth.service';
 import { logger } from '../../shared/utils/logger/logger';
 import { getUserById, registerUser } from '../user/user.service';
 import { RegisterUserDto } from '../user/user.dto';
+import {
+  REFRESH_COOKIE_NAME,
+  setRefreshCookie,
+  clearRefreshCookie,
+} from './auth.cookies';
+
+const presentedRefreshToken = (req: Request): string | undefined => {
+  const bodyToken = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+  if (typeof bodyToken === 'string' && bodyToken.length > 0) {
+    return bodyToken;
+  }
+
+  const cookies = req.cookies as Record<string, unknown> | undefined;
+  const cookieToken = cookies?.[REFRESH_COOKIE_NAME];
+  return typeof cookieToken === 'string' && cookieToken.length > 0 ? cookieToken : undefined;
+};
 
 /**
  * Register controller
@@ -34,14 +51,19 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * Login controller
- * POST /auth/login
+ * POST /api/v1/auth/login
+ *
+ * Returns the same token pair to API/mobile clients in the body and sets the
+ * browser refresh token as an HttpOnly cookie.
  */
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const { email, password } = req.body as LoginDto;
 
   const user = await validateCredentials(email, password);
 
-  const tokens = generateTokens(user);
+  const tokens = await generateTokens(user);
+
+  setRefreshCookie(res, tokens.refreshToken);
 
   // Log login
   logger.info(`User logged in: ${user.email}`, {
@@ -55,27 +77,39 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
 
 /**
  * Refresh token controller
- * POST /auth/refresh
+ * POST /api/v1/auth/refresh
+ *
+ * Rotates the refresh token: the response contains a new access AND refresh
+ * token, and the presented token is revoked. Accepts the token from the body
+ * (mobile/API) or the HttpOnly cookie (browser).
  */
 export const refresh = asyncHandler(async (req: Request, res: Response) => {
-  const { refreshToken } = req.body;
+  const refreshToken = presentedRefreshToken(req);
 
   if (!refreshToken) {
     throw new AuthenticationError('Refresh token required');
   }
 
-  const result = await refreshAccessToken(refreshToken);
+  const tokens = await refreshAccessToken(refreshToken);
+  setRefreshCookie(res, tokens.refreshToken);
 
-  sendSuccess(res, result, 'Token refreshed successfully');
+  sendSuccess(res, tokens, 'Token refreshed successfully');
 });
 
 /**
  * Logout controller
- * POST /auth/logout
+ * POST /api/v1/auth/logout
+ *
+ * Revokes the presented refresh token (body or cookie) and clears the cookie.
  */
-export const logout = asyncHandler(async (_req: Request, res: Response) => {
-  // TODO: Invalidate refresh token (if stored in database)
-  
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  const refreshToken = presentedRefreshToken(req);
+
+  if (refreshToken) {
+    await revokeRefreshToken(refreshToken);
+  }
+
+  clearRefreshCookie(res);
   sendSuccess(res, null, 'Logout successful');
 });
 
@@ -84,9 +118,8 @@ export const logout = asyncHandler(async (_req: Request, res: Response) => {
  * GET /auth/me
  */
 export const getMe = asyncHandler(async (req: Request, res: Response) => {
-
   const user = req.user;
-  
+
   if (!user) {
     throw new AuthenticationError('Not authenticated');
   }
@@ -99,10 +132,13 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
 /**
  * Change password controller
  * POST /auth/change-password
+ *
+ * Changing the password revokes every refresh token for the user, so all other
+ * sessions must log in again.
  */
 export const changePasswordController = asyncHandler(async (req: Request, res: Response) => {
   const user = req.user;
-  
+
   if (!user) {
     throw new AuthenticationError('Not authenticated');
   }
@@ -111,5 +147,6 @@ export const changePasswordController = asyncHandler(async (req: Request, res: R
 
   await changePassword(user.userId, currentPassword, newPassword);
 
-  sendSuccess(res, null, 'Password changed successfully');
+  clearRefreshCookie(res);
+  sendSuccess(res, null, 'Password changed successfully. Please log in again.');
 });
