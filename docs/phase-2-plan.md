@@ -182,7 +182,7 @@ Define the comment request/response shapes and the data-access methods.
 
 ### Create/modify
 - `src/modules/comment/comment.dto.ts` (new)
-- `src/modules/comment/comment.types.ts` (new)
+- `src/modules/comment/comment.type.ts` (new)
 - `src/modules/comment/comment.repository.ts`
 
 ### Contract
@@ -206,7 +206,7 @@ Define the comment request/response shapes and the data-access methods.
   export type UpdateCommentDto = z.infer<typeof updateCommentSchema>;
   export type CommentListDto = z.infer<typeof commentListSchema>;
   ```
-- `comment.types.ts`:
+- `comment.type.ts`:
   ```ts
   export interface CommentResponse {
     id: string;
@@ -256,7 +256,7 @@ Read only:
 
 Create/modify only:
 - src/modules/comment/comment.dto.ts
-- src/modules/comment/comment.types.ts
+- src/modules/comment/comment.type.ts
 - src/modules/comment/comment.repository.ts
 
 Do not touch services, controllers, or routes.
@@ -276,7 +276,7 @@ author/moderator rules.
 - `src/modules/task/task.service.ts` (pattern)
 - `src/modules/comment/comment.repository.ts`
 - `src/modules/comment/comment.dto.ts`
-- `src/modules/comment/comment.types.ts`
+- `src/modules/comment/comment.type.ts`
 - `src/modules/activity/activity.repository.ts`
 
 ### Create/modify
@@ -322,7 +322,7 @@ Read only:
 - src/modules/task/task.service.ts
 - src/modules/comment/comment.repository.ts
 - src/modules/comment/comment.dto.ts
-- src/modules/comment/comment.types.ts
+- src/modules/comment/comment.type.ts
 - src/modules/activity/activity.repository.ts
 
 Create only:
@@ -592,7 +592,7 @@ Implement label CRUD logic with per-organization unique names and audit.
 
 ### Create/modify
 - `src/modules/label/label.dto.ts` (new)
-- `src/modules/label/label.types.ts` (new)
+- `src/modules/label/label.type.ts` (new)
 - `src/modules/label/label.service.ts` (new)
 - `src/modules/label/label.repository.ts`
 
@@ -636,7 +636,7 @@ Read only:
 
 Create/modify only:
 - src/modules/label/label.dto.ts
-- src/modules/label/label.types.ts
+- src/modules/label/label.type.ts
 - src/modules/label/label.service.ts
 - src/modules/label/label.repository.ts
 

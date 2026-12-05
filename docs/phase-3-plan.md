@@ -1052,7 +1052,7 @@ Implement webhook endpoint CRUD logic with one-time secrets and audit rows.
 - `src/modules/label/label.repository.ts`
 - `src/modules/label/label.service.ts`
 - `src/modules/label/label.dto.ts`
-- `src/modules/label/label.types.ts`
+- `src/modules/label/label.type.ts`
 - `src/modules/activity/activity.repository.ts`
 
 ### Create/modify
@@ -1161,7 +1161,7 @@ Read only:
 - src/modules/label/label.repository.ts
 - src/modules/label/label.service.ts
 - src/modules/label/label.dto.ts
-- src/modules/label/label.types.ts
+- src/modules/label/label.type.ts
 - src/modules/activity/activity.repository.ts
 
 Create only:
