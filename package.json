@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
     "prisma": "prisma"
   },
   "keywords": [],
