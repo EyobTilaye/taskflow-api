@@ -494,6 +494,7 @@ Deleted tasks are soft deleted.
 | Remove Members      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 | Create Project      |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
 | Archive Project     |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Delete Project      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 | Create Task         |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
 | Assign Task         |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
 | Comment             |  ✅   |  ✅   |   ✅    |   ✅   | Read Only |
@@ -505,6 +506,25 @@ Deleted tasks are soft deleted.
 Base URL
 
 /api/v1
+
+Every module is mounted under this prefix through one v1 router. Resource
+prefixes are plural (`/organizations`, `/projects`, `/tasks`), and `GET /health`
+remains a root liveness alias that is also exposed at `GET /api/v1/health`.
+
+Health is the one deliberate exception to the response envelope. It returns a
+raw `{ "status": "ok" }` so orchestrators can probe it without unwrapping
+`data`. `GET /health/live`, `GET /health/ready`, and their `/api/v1/health`
+equivalents are aliases for the same check.
+
+### Project Lifecycle
+
+- `POST /api/v1/projects/:projectId/archive` is the archive action. It sets the
+  project's status to `ARCHIVED` and soft-deletes it (`deletedAt`), so it
+  disappears from reads and listings but remains recoverable.
+- `POST /api/v1/projects/:projectId/restore` clears `deletedAt` and returns the
+  project to `ACTIVE`.
+- `DELETE /api/v1/projects/:projectId` permanently removes the project (and its
+  tasks/comments through cascading deletes). It is not an archive alias.
 
 Use nouns instead of verbs.
 
@@ -521,6 +541,28 @@ Bad
 Always return JSON.
 
 Always use HTTP status codes correctly.
+
+### Pagination Envelope
+
+Every list endpoint returns one shape:
+
+```json
+{
+  "items": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 0,
+    "totalPages": 0,
+    "hasNext": false,
+    "hasPrev": false
+  }
+}
+```
+
+This applies to tasks, projects, and activity today, and to any future user
+list. `items` always holds the resource array; pagination metadata lives only
+under `pagination`.
 
 ---
 
@@ -568,7 +610,9 @@ deletedAt
 
 Reason
 
-Allow recovery of accidentally deleted data.
+Allow recovery of accidentally deleted data. Project archiving is the
+soft-delete action (`POST /projects/:id/archive`, recoverable through
+`POST /projects/:id/restore`); `DELETE /projects/:id` is permanent removal.
 
 ---
 
@@ -730,12 +774,16 @@ apply extension resolution to it; use static imports instead.
 
 ## Authentication Contract
 
-- **One token-issuing endpoint:** `POST /api/auth/login` is the only place that
-  returns an access/refresh token pair. `POST /api/auth/refresh` only rotates
-  the access token.
-- **Registration is not authentication.** `POST /api/users/register` creates the
+- **Identity is consolidated under `/api/v1/auth`.** Registration, login,
+  refresh, logout, the caller's identity (`GET /api/v1/auth/me`), and password
+  changes all live there.
+- **One login endpoint:** `POST /api/v1/auth/login` establishes a session and
+  returns an access/refresh token pair. `POST /api/v1/auth/refresh` rotates the
+  pair: the presented refresh token is revoked and replaced with a new refresh
+  token alongside a new access token.
+- **Registration is not authentication.** `POST /api/v1/auth/register` creates the
   account and returns `201 { user }`; it never returns tokens. The client then
-  calls `POST /api/auth/login`.
+  calls `POST /api/v1/auth/login`.
   - Account creation and session establishment stay separate, so unverified or
     mistyped addresses never receive a session, and future gates (email
     verification, terms acceptance, admin approval, CAPTCHA, stricter rate
@@ -744,17 +792,120 @@ apply extension resolution to it; use static imports instead.
     module instead of being duplicated across user endpoints.
 - **Legacy `POST /api/users/login` was removed** (breaking change). It returned
   a user but no tokens, which made it a trap for clients. Call
-  `POST /api/auth/login` instead.
+  `POST /api/v1/auth/login` instead.
 - **Email verification:** `config.auth.requireEmailVerification` (env
   `REQUIRE_EMAIL_VERIFICATION`) is checked in `validateCredentials` after the
   password check. It defaults to `false` because this project does not yet send
   email; enabling it before a verification-link flow exists would lock new
   accounts out of the API.
 - **Token storage guidance:** access tokens are short-lived and may be held in
-  memory; refresh tokens are long-lived and, for browser clients, should be
-  stored in an `HttpOnly; Secure; SameSite` cookie rather than `localStorage`.
+  memory; refresh tokens are long-lived. Browser clients receive the refresh
+  token only as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to
+  `/api/v1/auth`; mobile/API clients read it from the JSON response body.
 - Login normalizes the email to lowercase/trimmed before lookup, so it matches
   the normalized address stored at registration.
+
+## User Module Hardening (P0)
+
+- User reads and mutations are self-service only. The caller is resolved from
+  the access token; no route accepts a user id from the URL.
+  `GET /api/v1/auth/me` is the canonical identity read; the `/api/v1/users`
+  routes are self-service profile and verification endpoints.
+  - `GET /api/v1/users/me` — caller's profile.
+  - `PATCH /api/v1/users/me` — update `name`, `email`, or `avatar`.
+  - `PATCH /api/v1/users/me/avatar` — update the avatar only.
+  - `DELETE /api/v1/users/me` — delete the caller's account.
+- The public `GET /api/v1/users/:id` reader and the authenticated global
+  `GET /api/v1/users` list were removed. They exposed profiles by id and allowed
+  any signed-in user to enumerate every account. Organization member reads stay
+  at `GET /api/v1/organizations/:id/members`, which is membership-gated.
+- `updateUserSchema` is `.strict()` and accepts only `name`, `email`, and
+  `avatar`. Privilege-bearing fields are rejected with `400`:
+  - `password` changes only through `POST /api/v1/auth/change-password`, which
+    verifies the current password.
+  - `isVerified` is written only by the server-side email-verification flow.
+
+## Tenant Denial Semantics
+
+- A foreign resource id and an unknown resource id are intentionally
+  indistinguishable on item routes: both return `404`.
+  `checkMembership` in `src/shared/middleware/tenant.ts` resolves the caller's
+  membership and throws `NotFoundError` for a missing organization or a
+  non-member. This prevents an attacker from confirming that another tenant's
+  id exists.
+- `403` is reserved for a caller who is a member of the organization but lacks
+  the required permission (`requirePermission`).
+
+## Production Hardening (P3)
+
+### Refresh Token Rotation and Revocation
+
+- `refresh_tokens` stores only a SHA-256 hash of each refresh token, plus
+  `userId`, `familyId`, `expiresAt`, `revokedAt`, and `replacedBy`. Raw tokens
+  are never persisted.
+- Login starts a token family. Every `POST /api/v1/auth/refresh` rotates the
+  refresh token inside the same family: the old row is revoked with
+  `replacedBy` pointing at the new row, and the response contains a new access
+  and refresh token.
+- `POST /api/v1/auth/logout` revokes the presented refresh token (body or
+  cookie) and clears the cookie.
+- `POST /api/v1/auth/change-password` revokes every refresh token for the user,
+  forcing a fresh login on all devices.
+- Reuse detection: presenting a revoked token revokes every still-active token
+  in its family and returns `401`. Concurrent rotations use a conditional
+  revoke so only one request can win.
+
+### Browser Cookie Storage
+
+- The login and refresh responses set `tf_refresh_token` with
+  `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` and a max-age derived
+  from `JWT_REFRESH_EXPIRY`.
+- The token pair is still returned in the JSON body for mobile/API clients.
+  `POST /api/v1/auth/refresh` accepts either source.
+
+### Rate Limiting
+
+- `express-rate-limit` guards the auth endpoints with strict per-IP buckets
+  (login, register, refresh) and all other v1 writes with a moderate bucket.
+- Limits are configurable through `RATE_LIMIT_*` env vars and return `429` with
+  `{ "code": "RATE_LIMITED" }`. Test runs use relaxed defaults unless an env
+  var is explicitly set.
+
+### Request IDs
+
+- `X-Request-Id` is echoed on every response. A syntactically safe inbound id
+  is preserved; otherwise a UUID is generated. The id is attached to request
+  logs and to error response bodies.
+
+### Idempotency Keys
+
+- `POST` create endpoints for organizations, projects, and tasks accept an
+  optional `Idempotency-Key` header.
+- Keys are scoped to the authenticated user and persist the status code and
+  response body for `IDEMPOTENCY_TTL_MS` (default 24h). Replaying the same key
+  and payload returns the original response with `Idempotent-Replayed: true`;
+  reusing a key for a different request returns `409`.
+
+### OpenAPI Contract
+
+- The committed contract is `docs/openapi.json`, generated from
+  `src/docs/openapi.ts` with `npm run openapi:generate`.
+- It is served at `GET /api/v1/docs` (and `/api/v1/openapi.json`), with relative
+  paths and `servers: [{ "url": "/api/v1" }]`.
+
+### Soft Delete and Project Keys
+
+- The unique project key is a partial index
+  (`projects_organizationId_key_active_key ... WHERE "deletedAt" IS NULL`).
+  Archiving a project therefore releases its key for a new active project.
+- Restoring an archived project whose key was reused can conflict at the
+  database level; the API surfaces that as `409`.
+
+### CI
+
+- `.github/workflows/ci.yml` runs `npm ci`, Prisma generate/migrate, typecheck,
+  lint, tests, and build against a PostgreSQL service database
+  (`taskflow_test`).
 
 ## Optimistic Concurrency (Task)
 
@@ -807,9 +958,16 @@ See `docs/phase-1-plan.md` for the implementation contract.
   psql "<dev DATABASE_URL without query>" -c 'CREATE DATABASE taskflow_test;'
   DATABASE_URL="<same url, db taskflow_test>" npx prisma migrate deploy
   ```
-- Suites: `cross-tenant` (403 on every foreign route), `rbac` (role matrix per
-  permission group), `occ` (400/409/stale-write/parallel writers), `audit`
-  (one log per diff, rollback on forced failure, immutable log API).
+- Suites: `cross-tenant` (404 on every foreign route), `user-security`
+  (self-service reads/mutations, no global user list, privilege-field
+  rejection), `rbac` (role matrix per permission group), `occ`
+  (400/409/stale-write/parallel writers), `audit` (one log per diff, rollback on
+  forced failure, immutable log API), `auth-hardening` (rotation, replay,
+  logout revocation, password revocation, cookie storage), `rate-limit` (429 +
+  `RATE_LIMITED`), and `production-hardening` (OpenAPI, idempotency, request ids,
+  partial project-key index).
+- Verification before commit: `npx tsc --noEmit`, `npm run lint`,
+  `npx vitest run`, `npm run build`.
 - Tests create uniquely-addressed users/orgs per case instead of truncating,
   so suites stay independent.
 - `tsconfig.build.json` excludes `src/**/__tests__/**`; `dist` contains only

@@ -48,6 +48,8 @@ export interface TaskListParams {
   priority?: TaskPriority;
   assigneeId?: string;
   search?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
 }
 
 export interface TaskResponse {

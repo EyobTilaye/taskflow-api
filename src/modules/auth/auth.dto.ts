@@ -9,10 +9,16 @@ export const loginSchema = z.object({
 });
 
 
-export const refreshTokenSchema = z.object({
-  refreshToken: z.string()
-    .min(1, 'Refresh token is required'),
-});
+// Body token is optional because browser clients send the HttpOnly cookie
+// instead. The controller rejects the request when neither source is present.
+export const refreshTokenSchema = z.preprocess(
+  (value) => value ?? {},
+  z.object({
+    refreshToken: z.string()
+      .min(1, 'Refresh token cannot be empty')
+      .optional(),
+  }),
+);
 
 
 export const changePasswordSchema = z.object({

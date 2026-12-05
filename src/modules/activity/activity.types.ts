@@ -24,4 +24,6 @@ export interface ActivityListParams {
   limit?: number;
   entityType?: string;
   entityId?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
 }

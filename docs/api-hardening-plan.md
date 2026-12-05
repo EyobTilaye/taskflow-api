@@ -131,7 +131,7 @@ an explicit action instead of `DELETE`.
 
 ## P0 — Security & correctness
 
-### P0-1: Protect user reads; remove cross-tenant listing
+### [x] P0-1: Protect user reads; remove cross-tenant listing
 
 - `GET /api/users/:id` (`src/modules/user/user.routes.ts`) has no
   `authenticate` and `getUserById` never checks `req.user`, so user profiles
@@ -155,7 +155,7 @@ Acceptance:
 - No endpoint returns users from another organization.
 - `GET /api/v1/users/me` returns the caller only.
 
-### P0-2: Remove privilege-escalating fields from user updates
+### [x] P0-2: Remove privilege-escalating fields from user updates
 
 `updateUserSchema` currently accepts `isVerified` and `password`, and
 `userService.updateUser` applies both. Once authentication is added, a user
@@ -172,7 +172,7 @@ Changes:
 
 Acceptance: updating `isVerified`/`password` through the user endpoint → `400`.
 
-### P0-3: Authenticate the remaining user mutations
+### [x] P0-3: Authenticate the remaining user mutations
 
 `PUT/DELETE /api/users/:id` lack `authenticate`; they currently return `401`
 only because the controller happens to require `req.user`.
@@ -183,7 +183,7 @@ through `/users/me`.
 
 Acceptance: every user mutation without a token → `401`.
 
-### P0-4: Decide tenant denial semantics (403 vs 404)
+### [x] P0-4: Decide tenant denial semantics (403 vs 404)
 
 `checkMembership` (`src/shared/middleware/tenant.ts`) returns `404` for a
 missing org and `403` for an existing org the caller doesn't belong to, which
@@ -197,7 +197,7 @@ Changes (recommended):
 
 Acceptance: foreign and unknown ids are indistinguishable from the response.
 
-### P0-5: Repair lint
+### [x] P0-5: Repair lint
 
 `.eslintrc.cjs` is legacy config; ESLint 9 needs a flat config, and
 `@typescript-eslint` is not installed. `npm run lint` cannot run.
@@ -214,19 +214,19 @@ Acceptance: `npm run lint` exits 0 on the current tree.
 
 ## P1 — Consistency
 
-### P1-1: Version the whole surface
+### [x] P1-1: Version the whole surface
 
 Move user/auth/organization/project routes under `/api/v1`. Keep
 `/health` as a root liveness alias and also expose `/api/v1/health`.
 
 Files: `src/app.ts`, every `*.routes.ts`, `src/__tests__/integration/helpers.ts`.
 
-### P1-2: Pluralize organizations
+### [x] P1-2: Pluralize organizations
 
 `/api/organization` → `/api/v1/organizations`. Update the mount, route tests,
 and docs.
 
-### P1-3: Mount modules on distinct prefixes
+### [x] P1-3: Mount modules on distinct prefixes
 
 Create one v1 router (e.g. `src/routes/v1.ts`) that mounts:
 
@@ -243,7 +243,7 @@ then `app.use('/api/v1', v1)`. This removes the broad `/api/` mount and the
 blanket-auth interception class of bugs (the one already worked around in
 `project.routes.ts`).
 
-### P1-4: Consolidate identity
+### [x] P1-4: Consolidate identity
 
 - Canonical: `GET /api/v1/auth/me` and `POST /api/v1/auth/register` /
   `login` / `refresh` / `logout` / `change-password`.
@@ -251,7 +251,7 @@ blanket-auth interception class of bugs (the one already worked around in
   `/users/me` for profile mutation.
 - Update `helpers.ts` and `auth-contract.test.ts` paths.
 
-### P1-5: One pagination envelope
+### [x] P1-5: One pagination envelope
 
 Standardize on:
 
@@ -266,7 +266,7 @@ Standardize on:
 Apply to tasks, projects, activity, and (future) user lists. Update services,
 controllers, DTO types, and tests.
 
-### P1-6: Health response
+### [x] P1-6: Health response
 
 Either wrap `/health` in the standard envelope or explicitly document the
 exception. Add `/health/live` and `/health/ready` aliases.
@@ -275,19 +275,19 @@ exception. Add `/health/live` and `/health/ready` aliases.
 
 ## P2 — HTTP semantics
 
-### P2-1: PUT vs PATCH
+### [x] P2-1: PUT vs PATCH
 
 `PUT` and `PATCH` on tasks are identical partial updates. Remove `PUT` from
 `task.routes.ts` and keep `PATCH` (partial + required `version`). If a full
 replace is ever needed, define it explicitly.
 
-### P2-2: Archive is not DELETE
+### [x] P2-2: Archive is not DELETE
 
 `DELETE /projects/:id` soft-archives. Add `POST /projects/:id/archive` (or
 `PATCH { "status": "ARCHIVED" }`) and reserve `DELETE` for permanent removal.
 Keep `POST /projects/:id/restore`.
 
-### P2-3: Machine-readable errors + codes
+### [x] P2-3: Machine-readable errors + codes
 
 - Add a `code` field to `sendError` and an `ApiErrorCode` union
   (`VALIDATION_ERROR`, `STALE_VERSION`, `TENANT_FORBIDDEN`, `NOT_FOUND`,
@@ -302,16 +302,16 @@ Keep `POST /projects/:id/restore`.
 
 Update `occ.test.ts` and audit tests to assert the structured fields.
 
-### P2-4: Correct 204 responses
+### [x] P2-4: Correct 204 responses
 
 `sendSuccess(res, null, msg, 204)` calls `.json(...)`. Use
 `res.status(204).send()` for deletes. Add a `sendNoContent` helper.
 
-### P2-5: 201 Location header
+### [x] P2-5: 201 Location header
 
 For creates, set `Location` to the item URL.
 
-### P2-6: Sorting
+### [x] P2-6: Sorting
 
 Add a whitelisted `sort` (and `order`) query param to list endpoints
 (`createdAt`, `updatedAt`, `priority`, `dueDate`, `title`).
@@ -320,7 +320,7 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
 
 ## P3 — Production hardening
 
-### P3-1: Refresh rotation + revocation
+### [x] P3-1: Refresh rotation + revocation
 
 - Add a `refresh_tokens` table (hashed token, `userId`, `expiresAt`,
   `revokedAt`, optional `replacedBy`) or a `User.tokenVersion` counter.
@@ -329,21 +329,21 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
 - `POST /change-password` revokes all of the user's refresh tokens.
 - Add reuse detection: a revoked token presented again revokes the family.
 
-### P3-2: Refresh token storage for browsers
+### [x] P3-2: Refresh token storage for browsers
 
 - Web: `HttpOnly; Secure; SameSite=Strict` cookie.
 - Mobile/API: body, documented.
 - Keep the access token short-lived (`15m`) and out of `localStorage` where
   possible.
 
-### P3-3: Rate limiting
+### [x] P3-3: Rate limiting
 
 `express-rate-limit` is already installed. Apply:
 - strict limits on `/auth/login`, `/auth/register`, `/auth/refresh`;
 - moderate limits on writes;
 - return `429` with `code: "RATE_LIMITED"`.
 
-### P3-4: OpenAPI contract
+### [x] P3-4: OpenAPI contract
 
 - Generate an OpenAPI 3.1 document from the Zod schemas (e.g.
   `@asteasolutions/zod-to-openapi`) or hand-write it.
@@ -351,24 +351,24 @@ Add a whitelisted `sort` (and `order`) query param to list endpoints
   contract. This is the highest-leverage fix for the "which login do I call?"
   class of bugs.
 
-### P3-5: Idempotency keys
+### [x] P3-5: Idempotency keys
 
 Accept `Idempotency-Key` on `POST` create endpoints; store the key + response
 for a short TTL to prevent duplicate orgs/projects/tasks on retry.
 
-### P3-6: Request ids
+### [x] P3-6: Request ids
 
 Generate a `requestId` per request, echo it in `X-Request-Id`, and include it in
 logs and error responses.
 
-### P3-7: Soft delete vs unique keys
+### [x] P3-7: Soft delete vs unique keys
 
 `Project` has a unique `(organizationId, key)`. An archived project keeps its
 key, so re-creating the same key conflicts. Add a partial unique index
 `WHERE deleted_at IS NULL` (Prisma: raw migration SQL) or document the suffix
 behavior.
 
-### P3-8: CI
+### [x] P3-8: CI
 
 Add a GitHub Actions workflow running:
 

@@ -1,36 +1,70 @@
+export type ApiErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'STALE_VERSION'
+  | 'TENANT_FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'INTERNAL'
+  | 'UNAUTHORIZED';
+
+export const errorCodeForStatus = (statusCode: number): ApiErrorCode => {
+  switch (statusCode) {
+    case 400:
+      return 'VALIDATION_ERROR';
+    case 401:
+      return 'UNAUTHORIZED';
+    case 403:
+      return 'TENANT_FORBIDDEN';
+    case 404:
+      return 'NOT_FOUND';
+    case 409:
+      return 'CONFLICT';
+    case 429:
+      return 'RATE_LIMITED';
+    default:
+      return 'INTERNAL';
+  }
+};
+
+export interface AppErrorOptions {
+  code?: ApiErrorCode;
+  errors?: any[];
+  details?: Record<string, unknown>;
+  isOperational?: boolean;
+}
 
 export class AppError extends Error {
   public readonly statusCode: number;
+  public readonly code: ApiErrorCode;
   public readonly errors?: any[];
+  public readonly details?: Record<string, unknown>;
   public readonly isOperational: boolean;
 
-  constructor(
-    message: string,
-    statusCode: number = 400,
-    errors?: any[],
-    isOperational: boolean = true
-  ) {
+  constructor(message: string, statusCode: number = 400, options: AppErrorOptions = {}) {
     super(message);
     this.name = this.constructor.name;
     this.statusCode = statusCode;
-    this.errors = errors;
-    this.isOperational = isOperational;
+    this.code = options.code ?? errorCodeForStatus(statusCode);
+    this.errors = options.errors;
+    this.details = options.details;
+    this.isOperational = options.isOperational ?? true;
     Error.captureStackTrace(this, this.constructor);
   }
 }
 
 
 export class ValidationError extends AppError {
-  constructor(errors: any[]) {
-    super('Validation failed', 400, errors);
+  constructor(errors: any[], details?: Record<string, unknown>) {
+    super('Validation failed', 400, { code: 'VALIDATION_ERROR', errors, details });
     this.name = 'ValidationError';
   }
 }
 
 
 export class BadRequestError extends AppError {
-  constructor(message: string = 'Bad request') {
-    super(message, 400);
+  constructor(message: string = 'Bad request', code: ApiErrorCode = 'VALIDATION_ERROR') {
+    super(message, 400, { code });
     this.name = 'BadRequestError';
   }
 }
@@ -38,15 +72,15 @@ export class BadRequestError extends AppError {
 
 export class AuthenticationError extends AppError {
   constructor(message: string = 'Not authenticated') {
-    super(message, 401);
+    super(message, 401, { code: 'UNAUTHORIZED' });
     this.name = 'AuthenticationError';
   }
 }
 
 
 export class AuthorizationError extends AppError {
-  constructor(message: string = 'Not authorized') {
-    super(message, 403);
+  constructor(message: string = 'Not authorized', code: ApiErrorCode = 'TENANT_FORBIDDEN') {
+    super(message, 403, { code });
     this.name = 'AuthorizationError';
   }
 }
@@ -57,23 +91,37 @@ export class NotFoundError extends AppError {
     const message = /not found/i.test(resourceOrMessage)
       ? resourceOrMessage
       : `${resourceOrMessage} not found`;
-    super(message, 404);
+    super(message, 404, { code: 'NOT_FOUND' });
     this.name = 'NotFoundError';
   }
 }
 
 
 export class ConflictError extends AppError {
-  constructor(message: string = 'Resource already exists') {
-    super(message, 409);
+  constructor(
+    message: string = 'Resource already exists',
+    options: { code?: ApiErrorCode; details?: Record<string, unknown> } = {},
+  ) {
+    super(message, 409, { code: options.code ?? 'CONFLICT', details: options.details });
     this.name = 'ConflictError';
+  }
+}
+
+
+export class StaleVersionError extends ConflictError {
+  constructor(currentVersion: number, message: string = 'Task was modified by someone else') {
+    super(message, { code: 'STALE_VERSION', details: { currentVersion } });
+    this.name = 'StaleVersionError';
   }
 }
 
 
 export class DatabaseError extends AppError {
   constructor(message: string = 'Database error', originalError?: any) {
-    super(message, 500, originalError ? [originalError.message] : undefined);
+    super(message, 500, {
+      code: 'INTERNAL',
+      errors: originalError ? [originalError.message] : undefined,
+    });
     this.name = 'DatabaseError';
   }
 }

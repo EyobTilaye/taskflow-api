@@ -88,7 +88,14 @@ export const update = async(id: string, data: Partial<Organization>): Promise<Or
 }
 
 
-export const findByUserId = async (userId: string) => {
+export const findByUserId = async (userId: string, sort?: string, order?: 'asc' | 'desc') => {
+  const orderBy: any = {};
+  if (sort) {
+    orderBy[sort] = order ?? 'desc';
+  } else {
+    orderBy.createdAt = 'desc';
+  }
+
   return prisma.organization.findMany({
     where: {
       memberships: {
@@ -98,11 +105,18 @@ export const findByUserId = async (userId: string) => {
       },
       deletedAt: null
     },
-    orderBy: { createdAt: 'desc' }
+    orderBy
   });
 };
 
-export const getMembers = async (organizationId: string) => {
+export const getMembers = async (organizationId: string, sort?: string, order?: 'asc' | 'desc') => {
+  const orderBy: any = {};
+  if (sort) {
+    orderBy[sort] = order ?? 'desc';
+  } else {
+    orderBy.joinedAt = 'desc';
+  }
+
   return prisma.membership.findMany({
     where: { organizationId },
     include: {
@@ -115,7 +129,7 @@ export const getMembers = async (organizationId: string) => {
         },
       },
     },
-    orderBy: { joinedAt: 'desc' },
+    orderBy,
   });
 };
 

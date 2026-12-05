@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
-import { sendSuccess } from '../../shared/utils/response';
+import { sendSuccess, sendCreated, sendNoContent } from '../../shared/utils/response';
 import * as taskService from './task.service';
 import { CreateTaskDto, UpdateTaskDto } from './task.dto';
 
@@ -17,7 +17,7 @@ export const createTask = asyncHandler(async (req: Request, res: Response) => {
   const data = req.body as CreateTaskDto;
 
   const task = await taskService.createTask(projectId, userId, data);
-  sendSuccess(res, task, 'Task created successfully', 201);
+  sendCreated(res, task, `/api/v1/tasks/${task.id}`, 'Task created successfully');
 });
 
 export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
@@ -28,7 +28,7 @@ export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
 
 export const listTasks = asyncHandler(async (req: Request, res: Response) => {
   const projectId = getParam(req.params.projectId);
-  const { page, limit, status, priority, assigneeId, search } = req.query as any;
+  const { page, limit, status, priority, assigneeId, search, sort, order } = req.query as any;
 
   const result = await taskService.listTasks(projectId, {
     page: page ? parseInt(page, 10) : 1,
@@ -37,6 +37,8 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
     priority,
     assigneeId,
     search,
+    sort,
+    order,
   });
 
   sendSuccess(res, result, 'Tasks retrieved successfully');
@@ -57,5 +59,5 @@ export const updateTask = asyncHandler(async (req: Request, res: Response) => {
 export const deleteTask = asyncHandler(async (req: Request, res: Response) => {
   const taskId = getParam(req.params.id);
   await taskService.deleteTask(taskId, req.user!.userId);
-  sendSuccess(res, null, 'Task deleted successfully', 204);
+  sendNoContent(res);
 });

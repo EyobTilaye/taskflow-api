@@ -42,11 +42,11 @@ const expectStatus = (res: request.Response, expected: number | number[], contex
 export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> => {
   const email = `${randomUUID()}@itest.local`;
   const reg = await request(app)
-    .post('/api/users/register')
+    .post('/api/v1/auth/register')
     .send({ name, email, password: PASSWORD });
   expectStatus(reg, 201, `register ${email}`);
 
-  const login = await request(app).post('/api/auth/login').send({ email, password: PASSWORD });
+  const login = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
   expectStatus(login, 200, `login ${email}`);
 
   return {
@@ -58,7 +58,7 @@ export const registerAndLogin = async (name = 'Test User'): Promise<TestUser> =>
 
 export const createOrganization = async (token: string, name = `Org ${randomUUID().slice(0, 8)}`): Promise<string> => {
   const res = await request(app)
-    .post('/api/organization')
+    .post('/api/v1/organizations')
     .set('authorization', `Bearer ${token}`)
     .send({ name });
   expectStatus(res, 201, `create organization ${name}`);
@@ -71,7 +71,7 @@ export const createProject = async (
   name = `Project ${randomUUID().slice(0, 8)}`,
 ): Promise<string> => {
   const res = await request(app)
-    .post(`/api/organizations/${organizationId}/projects`)
+    .post(`/api/v1/organizations/${organizationId}/projects`)
     .set('authorization', `Bearer ${token}`)
     .send({ name });
   expectStatus(res, 201, `create project ${name}`);
@@ -99,7 +99,7 @@ export const createMember = async (
 ): Promise<TestUser> => {
   const user = await registerAndLogin(`${role} User`);
   const res = await request(app)
-    .post(`/api/organization/${organizationId}/members`)
+    .post(`/api/v1/organizations/${organizationId}/members`)
     .set('authorization', `Bearer ${ownerToken}`)
     .send({ email: user.email, role });
   expectStatus(res, [200, 201], `invite ${role} ${user.email}`);
@@ -120,7 +120,7 @@ export const updateTask = async (
   patch: Record<string, unknown>,
 ) => {
   return request(app)
-    .put(`/api/v1/tasks/${taskId}`)
+    .patch(`/api/v1/tasks/${taskId}`)
     .set('authorization', `Bearer ${token}`)
     .send(patch);
 };
@@ -131,16 +131,20 @@ export const getActivity = async (token: string, organizationId: string) => {
     .set('authorization', `Bearer ${token}`);
   expectStatus(res, 200, `get activity ${organizationId}`);
   return res.body.data as {
-    activity: Array<{
+    items: Array<{
       action: string;
       entityId: string;
       entityType: string;
       metadata: Record<string, unknown>;
       actor: { id: string; email: string } | null;
     }>;
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasNext: boolean;
+      hasPrev: boolean;
+    };
   };
 };

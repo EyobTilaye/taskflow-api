@@ -33,6 +33,9 @@ export const updateTaskSchema = z
     message: 'At least one field to update must be provided',
   });
 
+const taskSortField = z.enum(['createdAt', 'updatedAt', 'title', 'priority', 'dueDate']).optional();
+const sortOrder = z.enum(['asc', 'desc']).optional();
+
 export const taskListSchema = z.object({
   page: z.coerce.number().int().positive().default(1).optional(),
   limit: z.coerce.number().int().positive().max(100).default(10).optional(),
@@ -40,6 +43,8 @@ export const taskListSchema = z.object({
   priority: z.nativeEnum(TaskPriority).optional(),
   assigneeId: z.string().uuid().optional(),
   search: z.string().optional(),
+  sort: taskSortField,
+  order: sortOrder,
 });
 
 export type CreateTaskDto = z.infer<typeof createTaskSchema>;

@@ -8,6 +8,8 @@ import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from '
 import { AuthorizationError, BadRequestError, NotFoundError } from '../../shared/types/errors';
 import { PERMISSIONS, can } from '../../shared/auth/permissions';
 import { logger } from '../../shared/utils/logger/logger';
+import { PaginatedResponse } from '../../shared/types';
+import { buildPaginatedResponse } from '../../shared/utils/pagination';
 
 const STATUS_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   [TaskStatus.TODO]: [TaskStatus.IN_PROGRESS, TaskStatus.CANCELLED],
@@ -128,13 +130,7 @@ export const getTaskById = async (taskId: string): Promise<TaskResponse> => {
 export const listTasks = async (
   projectId: string,
   params: TaskListParams,
-): Promise<{
-  tasks: TaskResponse[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}> => {
+): Promise<PaginatedResponse<TaskResponse>> => {
   const project = await projectRepository.findById(projectId);
   if (!project) {
     throw new NotFoundError('Project');
@@ -151,15 +147,11 @@ export const listTasks = async (
     priority: params.priority,
     assigneeId: params.assigneeId,
     search: params.search,
+    sort: params.sort,
+    order: params.order,
   });
 
-  return {
-    tasks: tasks.map(toTaskResponse),
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
+  return buildPaginatedResponse(tasks.map(toTaskResponse), total, page, limit);
 };
 
 export const updateTask = async (

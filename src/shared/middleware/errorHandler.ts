@@ -13,19 +13,26 @@ export const errorHandler = (
     path: req.path,
     method: req.method,
     ip: req.ip,
+    requestId: req.requestId,
   });
 
   // Our custom errors
   if (err.statusCode) {
-    return sendError(res, err.message, err.statusCode, err.errors || []);
+    return sendError(res, err.message, err.statusCode, {
+      code: err.code,
+      errors: err.errors || [],
+      details: err.details,
+    });
   }
 
   // Prisma errors
   if (err.code === 'P2002') {
-    return sendError(res, 'A record with this value already exists', 409);
+    return sendError(res, 'A record with this value already exists', 409, {
+      code: 'CONFLICT',
+    });
   }
   if (err.code === 'P2025') {
-    return sendError(res, 'Record not found', 404);
+    return sendError(res, 'Record not found', 404, { code: 'NOT_FOUND' });
   }
 
   // Zod errors
@@ -35,7 +42,10 @@ export const errorHandler = (
       message: e.message,
       code: e.code,
     }));
-    return sendError(res, 'Validation error', 400, formattedErrors);
+    return sendError(res, 'Validation error', 400, {
+      code: 'VALIDATION_ERROR',
+      errors: formattedErrors,
+    });
   }
 
   // Default
@@ -44,5 +54,5 @@ export const errorHandler = (
     ? 'Internal server error'
     : err.message;
 
-  return sendError(res, message, statusCode);
+  return sendError(res, message, statusCode, { code: 'INTERNAL' });
 };

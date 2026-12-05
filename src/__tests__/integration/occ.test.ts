@@ -1,4 +1,6 @@
+import request from 'supertest';
 import { describe, it, expect, beforeAll } from 'vitest';
+import { app } from '../../app';
 import {
   assertTestDatabase,
   createOrganization,
@@ -51,7 +53,8 @@ describe('optimistic concurrency', () => {
   it('rejects a stale version with 409 and does not overwrite', async () => {
     const res = await updateTask(user.token, task, { title: 'stale write', version: 1 });
     expect(res.status).toBe(409);
-    expect(res.body.message).toContain('Current version: 2');
+    expect(res.body.code).toBe('STALE_VERSION');
+    expect(res.body.details?.currentVersion).toBe(2);
 
     const current = await getTask(user.token, task);
     expect(current.title).toBe('first write');
@@ -72,5 +75,13 @@ describe('optimistic concurrency', () => {
 
     const winner = a.status === 200 ? a : b;
     expect(current.title).toBe(winner.body.data.title);
+  });
+
+  it('PUT is not allowed (P2-1: only PATCH for partial updates)', async () => {
+    const res = await request(app)
+      .put(`/api/v1/tasks/${task}`)
+      .set('authorization', `Bearer ${user.token}`)
+      .send({ title: 'put attempt', version: 1 });
+    expect([404, 405]).toContain(res.status);
   });
 });

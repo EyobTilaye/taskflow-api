@@ -27,19 +27,28 @@ const getParam = (value: string | string[] | undefined): string => {
   return value ?? '';
 };
 
-const checkMembership = async (req: Request, userId: string, organizationId: string) => {
+const checkMembership = async (
+  req: Request,
+  userId: string,
+  organizationId: string,
+  notFoundResource: string = 'Organization',
+) => {
   if (!organizationId) {
-    throw new NotFoundError('Organization');
+    throw new NotFoundError(notFoundResource);
   }
 
   const organization = await orgRepository.findById(organizationId);
   if (!organization) {
-    throw new NotFoundError('Organization');
+    throw new NotFoundError(notFoundResource);
   }
 
   const membership = await orgRepository.getUserRole(userId, organizationId);
   if (!membership) {
-    throw new AuthorizationError('You do not have access to this organization');
+    // Foreign and missing resources are intentionally indistinguishable: a
+    // non-member gets the same 404 as an unknown id, so the API never confirms
+    // that another tenant's resource exists. Members without a permission still
+    // get 403 from requirePermission below.
+    throw new NotFoundError(notFoundResource);
   }
 
   req.membership = {
@@ -67,9 +76,25 @@ export const requireOrgMembership = (param: string = 'id') => {
   };
 };
 
+const resolveProjectMembership = async (
+  req: Request,
+  includeDeleted: boolean,
+): Promise<void> => {
+  const userId = requireUserId(req);
+  const projectId = getParam(req.params.projectId) || getParam(req.params.id);
+  const project = includeDeleted
+    ? await projectRepository.findByIdIncludingDeleted(projectId)
+    : await projectRepository.findById(projectId);
+  if (!project) {
+    throw new NotFoundError('Project');
+  }
+  await checkMembership(req, userId, project.organizationId, 'Project');
+};
+
 /**
  * Resolves the caller's membership using a project id in route params.
  * Accepts `:projectId` or `:id` for compatibility with project- and task-scoped routes.
+ * Archived (soft-deleted) projects are treated as missing.
  */
 export const resolveProjectTenant = async (
   req: Request,
@@ -77,13 +102,24 @@ export const resolveProjectTenant = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const userId = requireUserId(req);
-    const projectId = getParam(req.params.projectId) || getParam(req.params.id);
-    const project = await projectRepository.findById(projectId);
-    if (!project) {
-      throw new NotFoundError('Project');
-    }
-    await checkMembership(req, userId, project.organizationId);
+    await resolveProjectMembership(req, false);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Like `resolveProjectTenant`, but also resolves archived projects. Restore and
+ * permanent-delete routes need the archived row to act on it.
+ */
+export const resolveProjectTenantIncludingDeleted = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    await resolveProjectMembership(req, true);
     next();
   } catch (error) {
     next(error);
@@ -105,7 +141,7 @@ export const resolveTaskTenant = async (
     if (!task || !task.project || task.project.deletedAt) {
       throw new NotFoundError('Task');
     }
-    await checkMembership(req, userId, task.project.organizationId);
+    await checkMembership(req, userId, task.project.organizationId, 'Task');
     next();
   } catch (error) {
     next(error);

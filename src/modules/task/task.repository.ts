@@ -1,6 +1,6 @@
 import { Prisma, Task, TaskPriority, TaskStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { ConflictError, NotFoundError } from '../../shared/types/errors';
+import { NotFoundError, StaleVersionError } from '../../shared/types/errors';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -71,6 +71,8 @@ export const findByProject = async (
     priority?: TaskPriority;
     assigneeId?: string;
     search?: string;
+    sort?: string;
+    order?: 'asc' | 'desc';
   },
 ) => {
   const where: Prisma.TaskWhereInput = {
@@ -88,12 +90,19 @@ export const findByProject = async (
     ];
   }
 
+  const orderBy: any = {};
+  if (params.sort) {
+    orderBy[params.sort] = params.order ?? 'desc';
+  } else {
+    orderBy.createdAt = 'desc';
+  }
+
   const [tasks, total] = await Promise.all([
     prisma.task.findMany({
       where,
       skip: params.skip || 0,
       take: params.take || 10,
-      orderBy: { createdAt: 'desc' },
+      orderBy,
       include: taskInclude,
     }),
     prisma.task.count({ where }),
@@ -118,9 +127,7 @@ export const updateWithVersion = async (
     if (!current || current.deletedAt) {
       throw new NotFoundError('Task');
     }
-    throw new ConflictError(
-      `Task was modified by someone else. Current version: ${current.version}`,
-    );
+    throw new StaleVersionError(current.version);
   }
 
   const updated = await db.task.findFirst({

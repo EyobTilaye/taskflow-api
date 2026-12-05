@@ -12,7 +12,7 @@ router.use(authenticate);
 // Read-only: logs have no create/update/delete endpoints. They are written
 // only by the services that perform the underlying mutation.
 router.get(
-  '/organizations/:organizationId/activity',
+  '/:organizationId/activity',
   requireOrgMembership('organizationId'),
   validate(activityListSchema, 'query'),
   activityController.listOrganizationActivity,

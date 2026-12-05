@@ -57,4 +57,6 @@ export interface ProjectListParams {
   limit?: number;
   status?: ProjectStatus;
   search?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
 }

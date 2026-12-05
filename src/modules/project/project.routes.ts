@@ -6,66 +6,77 @@ import {
   requireOrgMembership,
   requirePermission,
   resolveProjectTenant,
+  resolveProjectTenantIncludingDeleted,
 } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
+import { idempotency } from '../../shared/middleware/idempotency';
 import {
   createProjectSchema,
   updateProjectSchema,
   projectListSchema,
 } from './project.dto';
 
-const router = Router();
+// Collection routes are mounted under `/organizations/:organizationId/projects`.
+const organizationProjectRoutes = Router();
+organizationProjectRoutes.use(authenticate);
 
-// Scope authentication to project paths. A blanket `router.use(authenticate)`
-// on a router mounted at `/api` also catches unrelated unmatched paths (e.g.
-// a removed `/api/users/login`) and turns the correct 404 into a misleading 401.
-router.use('/organizations', authenticate);
-router.use('/projects', authenticate);
-
-// Project CRUD
-router.post(
-  '/organizations/:organizationId/projects',
+organizationProjectRoutes.post(
+  '/:organizationId/projects',
   requireOrgMembership('organizationId'),
   requirePermission(PERMISSIONS.PROJECT_CREATE),
+  idempotency(),
   validate(createProjectSchema),
   projectController.createProject,
 );
 
-router.get(
-  '/organizations/:organizationId/projects',
+organizationProjectRoutes.get(
+  '/:organizationId/projects',
   requireOrgMembership('organizationId'),
   validate(projectListSchema, 'query'),
   projectController.listProjects,
 );
 
-router.get(
-  '/organizations/:organizationId/projects/stats',
+organizationProjectRoutes.get(
+  '/:organizationId/projects/stats',
   requireOrgMembership('organizationId'),
   projectController.getProjectStats,
 );
 
-router.get('/projects/:id', resolveProjectTenant, projectController.getProjectById);
+// Item routes are mounted under `/projects`.
+const projectRoutes = Router();
+projectRoutes.use(authenticate);
 
-router.put(
-  '/projects/:id',
+projectRoutes.get('/:id', resolveProjectTenant, projectController.getProjectById);
+
+projectRoutes.put(
+  '/:id',
   resolveProjectTenant,
   requirePermission(PERMISSIONS.PROJECT_UPDATE),
   validate(updateProjectSchema),
   projectController.updateProject,
 );
 
-router.delete(
-  '/projects/:id',
+// Archive is an explicit action; DELETE is reserved for permanent removal.
+projectRoutes.post(
+  '/:id/archive',
   resolveProjectTenant,
   requirePermission(PERMISSIONS.PROJECT_ARCHIVE),
   projectController.archiveProject,
 );
 
-router.post(
-  '/projects/:id/restore',
-  resolveProjectTenant,
+projectRoutes.delete(
+  '/:id',
+  resolveProjectTenantIncludingDeleted,
+  requirePermission(PERMISSIONS.PROJECT_DELETE),
+  projectController.deleteProject,
+);
+
+// Restore must see the archived row it is bringing back.
+projectRoutes.post(
+  '/:id/restore',
+  resolveProjectTenantIncludingDeleted,
   requirePermission(PERMISSIONS.PROJECT_UPDATE),
   projectController.restoreProject,
 );
 
-export const projectRoutes = router;
+export { organizationProjectRoutes, projectRoutes };

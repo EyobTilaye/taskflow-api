@@ -1,16 +1,12 @@
 import * as repository from './activity.repository';
 import { ActivityListParams, ActivityResponse } from './activity.types';
+import { PaginatedResponse } from '../../shared/types';
+import { buildPaginatedResponse } from '../../shared/utils/pagination';
 
 export const listOrganizationActivity = async (
   organizationId: string,
   params: ActivityListParams,
-): Promise<{
-  activity: ActivityResponse[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}> => {
+): Promise<PaginatedResponse<ActivityResponse>> => {
   const page = params.page || 1;
   const limit = Math.min(params.limit || 20, 100);
   const skip = (page - 1) * limit;
@@ -20,13 +16,9 @@ export const listOrganizationActivity = async (
     take: limit,
     entityType: params.entityType,
     entityId: params.entityId,
+    sort: params.sort,
+    order: params.order,
   });
 
-  return {
-    activity: activity as ActivityResponse[],
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
+  return buildPaginatedResponse(activity as ActivityResponse[], total, page, limit);
 };

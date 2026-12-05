@@ -1,0 +1,926 @@
+/**
+ * P3-4: hand-maintained OpenAPI 3.1 contract.
+ *
+ * This is the source of truth served at `GET /api/v1/docs`. Regenerate the
+ * committed `docs/openapi.json` with `npm run openapi:generate` after editing.
+ * Paths are relative to the `servers[0].url` (`/api/v1`).
+ */
+
+type JsonObject = Record<string, unknown>;
+
+const jsonBody = (schema: string, required = true): JsonObject => ({
+  required,
+  content: {
+    'application/json': {
+      schema: { $ref: `#/components/schemas/${schema}` },
+    },
+  },
+});
+
+const success = (dataSchema?: JsonObject): JsonObject => ({
+  description: 'Success',
+  content: {
+    'application/json': {
+      schema: {
+        type: 'object',
+        required: ['success', 'message', 'data', 'timestamp'],
+        properties: {
+          success: { type: 'boolean', const: true },
+          message: { type: 'string' },
+          data: dataSchema ?? {},
+          timestamp: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+  },
+});
+
+const dataRef = (schema: string): JsonObject => ({ $ref: `#/components/schemas/${schema}` });
+
+const paginated = (schema: string): JsonObject => ({
+  type: 'object',
+  required: ['items', 'pagination'],
+  properties: {
+    items: { type: 'array', items: dataRef(schema) },
+    pagination: dataRef('Pagination'),
+  },
+});
+
+const secured: JsonObject = { security: [{ bearerAuth: [] }] };
+
+const idParam = (name: string): JsonObject => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+});
+
+const idempotencyHeader: JsonObject = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: false,
+  description: 'Repeating the same key + payload replays the original create response.',
+  schema: { type: 'string', maxLength: 255 },
+};
+
+export const openapiDocument = {
+  openapi: '3.1.0',
+  info: {
+    title: 'TaskFlow API',
+    version: '1.0.0',
+    description:
+      'Multi-tenant project management API. All resource routes live under /api/v1. ' +
+      'Errors use a machine-readable `code`; refresh tokens rotate on every use.',
+  },
+  servers: [{ url: '/api/v1' }],
+  tags: [
+    { name: 'Health' },
+    { name: 'Auth' },
+    { name: 'Users' },
+    { name: 'Organizations' },
+    { name: 'Projects' },
+    { name: 'Tasks' },
+    { name: 'Activity' },
+    { name: 'Docs' },
+  ],
+  paths: {
+    '/health': {
+      get: {
+        tags: ['Health'],
+        summary: 'Liveness/readiness probe (raw body, no envelope)',
+        responses: { '200': { description: 'Service is up' } },
+      },
+    },
+    '/docs': {
+      get: {
+        tags: ['Docs'],
+        summary: 'This OpenAPI document',
+        responses: { '200': { description: 'OpenAPI 3.1 JSON' } },
+      },
+    },
+    '/auth/register': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Create an account (does not issue tokens)',
+        requestBody: jsonBody('RegisterRequest'),
+        responses: {
+          '201': success(dataRef('User')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '409': { $ref: '#/components/responses/Conflict' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/login': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Exchange credentials for an access + refresh token pair',
+        requestBody: jsonBody('LoginRequest'),
+        responses: {
+          '200': success(dataRef('LoginResponse')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/refresh': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Rotate the refresh token and issue a new token pair',
+        description:
+          'Accepts `refreshToken` in the body (mobile/API) or the HttpOnly ' +
+          '`tf_refresh_token` cookie (browser). The presented token is revoked.',
+        requestBody: jsonBody('RefreshRequest', false),
+        responses: {
+          '200': success(dataRef('AuthTokens')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/logout': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Revoke the presented refresh token and clear the cookie',
+        ...secured,
+        requestBody: jsonBody('RefreshRequest', false),
+        responses: {
+          '200': success(),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/auth/me': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Identity of the authenticated caller',
+        ...secured,
+        responses: {
+          '200': success(dataRef('User')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/auth/change-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Change password and revoke every refresh token for the user',
+        ...secured,
+        requestBody: jsonBody('ChangePasswordRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/users/me': {
+      get: {
+        tags: ['Users'],
+        summary: 'Read the caller profile',
+        ...secured,
+        responses: {
+          '200': success(dataRef('User')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+      patch: {
+        tags: ['Users'],
+        summary: 'Update the caller profile',
+        ...secured,
+        requestBody: jsonBody('UpdateProfileRequest'),
+        responses: {
+          '200': success(dataRef('User')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+      delete: {
+        tags: ['Users'],
+        summary: 'Delete the caller account',
+        ...secured,
+        responses: {
+          '204': { description: 'Deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/users/me/avatar': {
+      patch: {
+        tags: ['Users'],
+        summary: 'Update only the caller avatar',
+        ...secured,
+        requestBody: jsonBody('UpdateAvatarRequest'),
+        responses: {
+          '200': success(dataRef('User')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/organizations': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'List organizations the caller belongs to',
+        ...secured,
+        responses: {
+          '200': success({ type: 'array', items: dataRef('Organization') }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+      post: {
+        tags: ['Organizations'],
+        summary: 'Create an organization',
+        ...secured,
+        parameters: [idempotencyHeader],
+        requestBody: jsonBody('CreateOrganizationRequest'),
+        responses: {
+          '201': success(dataRef('Organization')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/organizations/{orgId}': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'Read an organization',
+        ...secured,
+        parameters: [idParam('orgId')],
+        responses: {
+          '200': success(dataRef('Organization')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      put: {
+        tags: ['Organizations'],
+        summary: 'Update an organization',
+        ...secured,
+        parameters: [idParam('orgId')],
+        requestBody: jsonBody('UpdateOrganizationRequest'),
+        responses: {
+          '200': success(dataRef('Organization')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      delete: {
+        tags: ['Organizations'],
+        summary: 'Delete an organization',
+        ...secured,
+        parameters: [idParam('orgId')],
+        responses: {
+          '204': { description: 'Deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/members': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'List organization members',
+        ...secured,
+        parameters: [idParam('orgId')],
+        responses: {
+          '200': success({ type: 'array', items: dataRef('Membership') }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Organizations'],
+        summary: 'Invite a member by email',
+        ...secured,
+        parameters: [idParam('orgId')],
+        requestBody: jsonBody('InviteMemberRequest'),
+        responses: {
+          '201': success(dataRef('Membership')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/members/{userId}/role': {
+      put: {
+        tags: ['Organizations'],
+        summary: 'Change a member role',
+        ...secured,
+        parameters: [idParam('orgId'), idParam('userId')],
+        requestBody: jsonBody('UpdateMemberRoleRequest'),
+        responses: {
+          '200': success(dataRef('Membership')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/members/{userId}': {
+      delete: {
+        tags: ['Organizations'],
+        summary: 'Remove a member',
+        ...secured,
+        parameters: [idParam('orgId'), idParam('userId')],
+        responses: {
+          '204': { description: 'Removed' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/role': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'Caller role in the organization',
+        ...secured,
+        parameters: [idParam('orgId')],
+        responses: {
+          '200': success({
+            type: 'object',
+            properties: { role: dataRef('MembershipRole') },
+          }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/projects': {
+      get: {
+        tags: ['Projects'],
+        summary: 'List projects in an organization',
+        ...secured,
+        parameters: [
+          idParam('orgId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+          { name: 'status', in: 'query', schema: dataRef('ProjectStatus') },
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          { name: 'sort', in: 'query', schema: { type: 'string' } },
+          { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
+        ],
+        responses: {
+          '200': success(paginated('Project')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Projects'],
+        summary: 'Create a project in an organization',
+        ...secured,
+        parameters: [idParam('orgId'), idempotencyHeader],
+        requestBody: jsonBody('CreateProjectRequest'),
+        responses: {
+          '201': success(dataRef('Project')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/organizations/{orgId}/projects/stats': {
+      get: {
+        tags: ['Projects'],
+        summary: 'Project counts by status',
+        ...secured,
+        parameters: [idParam('orgId')],
+        responses: {
+          '200': success({
+            type: 'object',
+            properties: {
+              total: { type: 'integer' },
+              active: { type: 'integer' },
+              completed: { type: 'integer' },
+              archived: { type: 'integer' },
+            },
+          }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/activity': {
+      get: {
+        tags: ['Activity'],
+        summary: 'List audit activity for an organization',
+        ...secured,
+        parameters: [
+          idParam('orgId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+        ],
+        responses: {
+          '200': success(paginated('ActivityLog')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/projects/{projectId}': {
+      get: {
+        tags: ['Projects'],
+        summary: 'Read a project',
+        ...secured,
+        parameters: [idParam('projectId')],
+        responses: {
+          '200': success(dataRef('Project')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      put: {
+        tags: ['Projects'],
+        summary: 'Update a project',
+        ...secured,
+        parameters: [idParam('projectId')],
+        requestBody: jsonBody('UpdateProjectRequest'),
+        responses: {
+          '200': success(dataRef('Project')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      delete: {
+        tags: ['Projects'],
+        summary: 'Permanently delete a project (not an archive)',
+        ...secured,
+        parameters: [idParam('projectId')],
+        responses: {
+          '204': { description: 'Permanently deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/projects/{projectId}/archive': {
+      post: {
+        tags: ['Projects'],
+        summary: 'Archive a project (recoverable soft delete)',
+        ...secured,
+        parameters: [idParam('projectId')],
+        responses: {
+          '204': { description: 'Archived' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/projects/{projectId}/restore': {
+      post: {
+        tags: ['Projects'],
+        summary: 'Restore an archived project',
+        ...secured,
+        parameters: [idParam('projectId')],
+        responses: {
+          '200': success(dataRef('Project')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/projects/{projectId}/tasks': {
+      get: {
+        tags: ['Tasks'],
+        summary: 'List tasks in a project',
+        ...secured,
+        parameters: [
+          idParam('projectId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+          { name: 'status', in: 'query', schema: dataRef('TaskStatus') },
+          { name: 'priority', in: 'query', schema: dataRef('TaskPriority') },
+          { name: 'assigneeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+          { name: 'sort', in: 'query', schema: { type: 'string' } },
+          { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
+        ],
+        responses: {
+          '200': success(paginated('Task')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Tasks'],
+        summary: 'Create a task in a project',
+        ...secured,
+        parameters: [idParam('projectId'), idempotencyHeader],
+        requestBody: jsonBody('CreateTaskRequest'),
+        responses: {
+          '201': success(dataRef('Task')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/tasks/{taskId}': {
+      get: {
+        tags: ['Tasks'],
+        summary: 'Read a task',
+        ...secured,
+        parameters: [idParam('taskId')],
+        responses: {
+          '200': success(dataRef('Task')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      patch: {
+        tags: ['Tasks'],
+        summary: 'Partially update a task (version required for OCC)',
+        ...secured,
+        parameters: [idParam('taskId')],
+        requestBody: jsonBody('UpdateTaskRequest'),
+        responses: {
+          '200': success(dataRef('Task')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+      delete: {
+        tags: ['Tasks'],
+        summary: 'Soft-delete a task',
+        ...secured,
+        parameters: [idParam('taskId')],
+        responses: {
+          '204': { description: 'Soft-deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+  },
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+    },
+    responses: {
+      ValidationError: {
+        description: 'Request validation failed',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+      Unauthorized: {
+        description: 'Missing, invalid, or revoked credentials',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+      Forbidden: {
+        description: 'Caller is a member but lacks the required permission',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+      NotFound: {
+        description: 'Missing resource, or a foreign tenant id (indistinguishable)',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+      Conflict: {
+        description: 'Version conflict, duplicate resource, or idempotency-key reuse',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+      RateLimited: {
+        description: 'Too many requests',
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } },
+        },
+      },
+    },
+    schemas: {
+      ErrorEnvelope: {
+        type: 'object',
+        required: ['success', 'code', 'message', 'errors', 'timestamp'],
+        properties: {
+          success: { type: 'boolean', const: false },
+          code: {
+            type: 'string',
+            enum: [
+              'VALIDATION_ERROR',
+              'STALE_VERSION',
+              'TENANT_FORBIDDEN',
+              'NOT_FOUND',
+              'CONFLICT',
+              'RATE_LIMITED',
+              'INTERNAL',
+              'UNAUTHORIZED',
+            ],
+          },
+          message: { type: 'string' },
+          errors: { type: 'array', items: {} },
+          details: { type: 'object', additionalProperties: true },
+          timestamp: { type: 'string', format: 'date-time' },
+          requestId: { type: 'string' },
+        },
+      },
+      Pagination: {
+        type: 'object',
+        required: ['page', 'limit', 'total', 'totalPages', 'hasNext', 'hasPrev'],
+        properties: {
+          page: { type: 'integer' },
+          limit: { type: 'integer' },
+          total: { type: 'integer' },
+          totalPages: { type: 'integer' },
+          hasNext: { type: 'boolean' },
+          hasPrev: { type: 'boolean' },
+        },
+      },
+      MembershipRole: {
+        type: 'string',
+        enum: ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER', 'GUEST'],
+      },
+      AssignableRole: {
+        type: 'string',
+        enum: ['ADMIN', 'MANAGER', 'MEMBER', 'GUEST'],
+      },
+      ProjectStatus: {
+        type: 'string',
+        enum: ['ACTIVE', 'COMPLETED', 'ARCHIVED'],
+      },
+      TaskStatus: {
+        type: 'string',
+        enum: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'],
+      },
+      TaskPriority: {
+        type: 'string',
+        enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'],
+      },
+      User: {
+        type: 'object',
+        required: ['id', 'name', 'email', 'isVerified', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          avatar: { type: ['string', 'null'] },
+          isVerified: { type: 'boolean' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      AuthTokens: {
+        type: 'object',
+        required: ['accessToken', 'refreshToken'],
+        properties: {
+          accessToken: { type: 'string' },
+          refreshToken: { type: 'string' },
+        },
+      },
+      LoginResponse: {
+        type: 'object',
+        required: ['user', 'tokens'],
+        properties: {
+          user: dataRef('User'),
+          tokens: dataRef('AuthTokens'),
+        },
+      },
+      Organization: {
+        type: 'object',
+        required: ['id', 'name', 'slug'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          slug: { type: 'string' },
+          description: { type: ['string', 'null'] },
+          logoUrl: { type: ['string', 'null'] },
+          deletedAt: { type: ['string', 'null'], format: 'date-time' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Membership: {
+        type: 'object',
+        required: ['id', 'userId', 'organizationId', 'role'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          userId: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          role: dataRef('MembershipRole'),
+          joinedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Project: {
+        type: 'object',
+        required: ['id', 'organizationId', 'name', 'key', 'status'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          name: { type: 'string' },
+          key: { type: 'string' },
+          description: { type: ['string', 'null'] },
+          status: dataRef('ProjectStatus'),
+          settings: { type: 'object', additionalProperties: true },
+          taskCount: { type: 'integer' },
+          deletedAt: { type: ['string', 'null'], format: 'date-time' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Task: {
+        type: 'object',
+        required: ['id', 'projectId', 'title', 'status', 'priority', 'version'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          projectId: { type: 'string', format: 'uuid' },
+          title: { type: 'string' },
+          description: { type: ['string', 'null'] },
+          status: dataRef('TaskStatus'),
+          priority: dataRef('TaskPriority'),
+          creatorId: { type: 'string', format: 'uuid' },
+          assigneeId: { type: ['string', 'null'], format: 'uuid' },
+          dueDate: { type: ['string', 'null'], format: 'date-time' },
+          estimatedHours: { type: ['number', 'null'] },
+          actualHours: { type: ['number', 'null'] },
+          version: { type: 'integer', minimum: 1 },
+          deletedAt: { type: ['string', 'null'], format: 'date-time' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      ActivityLog: {
+        type: 'object',
+        required: ['id', 'organizationId', 'entityType', 'entityId', 'action', 'metadata', 'createdAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          actorId: { type: 'string', format: 'uuid' },
+          entityType: { type: 'string', enum: ['task', 'project', 'membership'] },
+          entityId: { type: 'string', format: 'uuid' },
+          action: { type: 'string' },
+          metadata: { type: 'object', additionalProperties: true },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      RegisterRequest: {
+        type: 'object',
+        required: ['name', 'email', 'password'],
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', minLength: 8 },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', minLength: 1 },
+        },
+      },
+      RefreshRequest: {
+        type: 'object',
+        properties: {
+          refreshToken: { type: 'string' },
+        },
+      },
+      ChangePasswordRequest: {
+        type: 'object',
+        required: ['currentPassword', 'newPassword'],
+        properties: {
+          currentPassword: { type: 'string', minLength: 1 },
+          newPassword: { type: 'string', minLength: 8, maxLength: 100 },
+        },
+      },
+      UpdateProfileRequest: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          email: { type: 'string', format: 'email' },
+          avatar: { type: ['string', 'null'] },
+        },
+      },
+      UpdateAvatarRequest: {
+        type: 'object',
+        required: ['avatar'],
+        properties: {
+          avatar: { type: ['string', 'null'] },
+        },
+      },
+      CreateOrganizationRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          description: { type: 'string' },
+          logoUrl: { type: 'string' },
+        },
+      },
+      UpdateOrganizationRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          description: { type: 'string' },
+          logoUrl: { type: 'string' },
+        },
+      },
+      InviteMemberRequest: {
+        type: 'object',
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          role: dataRef('AssignableRole'),
+        },
+      },
+      UpdateMemberRoleRequest: {
+        type: 'object',
+        required: ['role'],
+        properties: {
+          role: dataRef('AssignableRole'),
+        },
+      },
+      CreateProjectRequest: {
+        type: 'object',
+        required: ['name'],
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          key: { type: 'string', pattern: '^[A-Z0-9]+$', minLength: 2, maxLength: 10 },
+          description: { type: 'string', maxLength: 500 },
+          startDate: { type: 'string', format: 'date-time' },
+          endDate: { type: 'string', format: 'date-time' },
+          settings: { type: 'object', additionalProperties: true },
+        },
+      },
+      UpdateProjectRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          key: { type: 'string', pattern: '^[A-Z0-9]+$', minLength: 2, maxLength: 10 },
+          description: { type: 'string', maxLength: 500 },
+          status: dataRef('ProjectStatus'),
+          startDate: { type: 'string', format: 'date-time' },
+          endDate: { type: 'string', format: 'date-time' },
+          settings: { type: 'object', additionalProperties: true },
+        },
+      },
+      CreateTaskRequest: {
+        type: 'object',
+        required: ['title'],
+        properties: {
+          title: { type: 'string', minLength: 1, maxLength: 200 },
+          description: { type: 'string' },
+          status: dataRef('TaskStatus'),
+          priority: dataRef('TaskPriority'),
+          assigneeId: { type: 'string', format: 'uuid' },
+          dueDate: { type: 'string', format: 'date-time' },
+          estimatedHours: { type: 'number' },
+        },
+      },
+      UpdateTaskRequest: {
+        type: 'object',
+        required: ['version'],
+        properties: {
+          title: { type: 'string', minLength: 1, maxLength: 200 },
+          description: { type: 'string' },
+          status: dataRef('TaskStatus'),
+          priority: dataRef('TaskPriority'),
+          assigneeId: { type: ['string', 'null'], format: 'uuid' },
+          dueDate: { type: ['string', 'null'], format: 'date-time' },
+          estimatedHours: { type: ['number', 'null'] },
+          actualHours: { type: ['number', 'null'] },
+          version: { type: 'integer', minimum: 1 },
+        },
+      },
+      Health: {
+        type: 'object',
+        required: ['status'],
+        properties: { status: { type: 'string', const: 'ok' } },
+      },
+    },
+  },
+};

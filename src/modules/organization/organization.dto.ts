@@ -39,6 +39,24 @@ export const updateMemberRoleSchema = z.object({
   role: z.enum(['ADMIN', 'MANAGER', 'MEMBER', 'GUEST'])
 });
 
+const organizationSortField = z
+  .enum(['createdAt', 'updatedAt', 'name', 'slug'])
+  .optional();
+const memberSortField = z
+  .enum(['joinedAt', 'role', 'createdAt', 'updatedAt'])
+  .optional();
+const sortOrder = z.enum(['asc', 'desc']).optional();
+
+export const organizationListQuerySchema = z.object({
+  sort: organizationSortField,
+  order: sortOrder,
+});
+
+export const memberListQuerySchema = z.object({
+  sort: memberSortField,
+  order: sortOrder,
+});
+
 export type createOrganizationDto = z.infer<typeof createOrganizationSchema>;
 export type updateOrganizationDto = z.infer<typeof updateOrganizationSchema>;
 export type inviteMemberDto = z.infer<typeof inviteMemberSchema>;

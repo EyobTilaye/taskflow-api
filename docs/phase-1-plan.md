@@ -241,8 +241,8 @@ Suggested split:
   `psql "<dev url>" -c 'CREATE DATABASE taskflow_test;'` then
   `DATABASE_URL="<url with taskflow_test>" npx prisma migrate deploy`.
 - Suites in `src/__tests__/integration/`:
-  - `cross-tenant.test.ts` — Org B user gets 403 on every Org A org/project/task/activity
-    route; lists show only the caller's data; unknown ids 404.
+  - `cross-tenant.test.ts` — Org B user gets 404 on every Org A org/project/task/activity
+    route (indistinguishable from unknown ids); lists show only the caller's data.
   - `rbac.test.ts` — full role matrix: admin/manager/member/guest/owner cases per
     permission group (org, project, task, members).
   - `occ.test.ts` — missing version 400, stale version 409 without overwrite,
@@ -254,7 +254,7 @@ Suggested split:
 
 ## Definition of done for Phase 1
 
-- [x] `npm run typecheck`, `npm test`, `npm run build` all pass.
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` all pass.
 - [x] Integration tests prove cross-tenant denial, role matrix, `409` on stale write,
       and atomic audit logging.
 - [x] No endpoint trusts a tenant id without resolving membership.

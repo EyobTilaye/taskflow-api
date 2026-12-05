@@ -1,10 +1,18 @@
-import { createOrganizationSchema, updateOrganizationSchema, inviteMemberSchema, updateMemberRoleSchema } from './organization.dto';
+import {
+  createOrganizationSchema,
+  updateOrganizationSchema,
+  inviteMemberSchema,
+  updateMemberRoleSchema,
+  organizationListQuerySchema,
+  memberListQuerySchema,
+} from './organization.dto';
 import { validate } from '../../shared/middleware/validate';
 import { Router } from 'express';
 import * as organizationController from './organization.controller';
 import { authenticate } from '../../shared/middleware/auth';
 import { requireOrgMembership, requirePermission } from '../../shared/middleware/tenant';
 import { PERMISSIONS } from '../../shared/auth/permissions';
+import { idempotency } from '../../shared/middleware/idempotency';
 
 const router = Router();
 
@@ -13,11 +21,16 @@ router.use(authenticate);
 // Organization CRUD
 router.post(
   '/',
+  idempotency(),
   validate(createOrganizationSchema),
   organizationController.createOrganizationHandler,
 );
 
-router.get('/', organizationController.getUserOrganizations);
+router.get(
+  '/',
+  validate(organizationListQuerySchema, 'query'),
+  organizationController.getUserOrganizations,
+);
 
 router.get('/:id', requireOrgMembership('id'), organizationController.getOrganizationById);
 
@@ -37,7 +50,12 @@ router.delete(
 );
 
 // Member management
-router.get('/:id/members', requireOrgMembership('id'), organizationController.getMembers);
+router.get(
+  '/:id/members',
+  requireOrgMembership('id'),
+  validate(memberListQuerySchema, 'query'),
+  organizationController.getMembers,
+);
 
 router.post(
   '/:id/members',
