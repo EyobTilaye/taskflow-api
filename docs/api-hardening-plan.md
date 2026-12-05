@@ -275,7 +275,7 @@ exception. Add `/health/live` and `/health/ready` aliases.
 
 ## P2 — HTTP semantics
 
-### P2-1: PUT vs PATCH
+### [x] P2-1: PUT vs PATCH
 
 `PUT` and `PATCH` on tasks are identical partial updates. Remove `PUT` from
 `task.routes.ts` and keep `PATCH` (partial + required `version`). If a full
@@ -287,7 +287,7 @@ replace is ever needed, define it explicitly.
 `PATCH { "status": "ARCHIVED" }`) and reserve `DELETE` for permanent removal.
 Keep `POST /projects/:id/restore`.
 
-### P2-3: Machine-readable errors + codes
+### [x] P2-3: Machine-readable errors + codes
 
 - Add a `code` field to `sendError` and an `ApiErrorCode` union
   (`VALIDATION_ERROR`, `STALE_VERSION`, `TENANT_FORBIDDEN`, `NOT_FOUND`,
@@ -302,16 +302,16 @@ Keep `POST /projects/:id/restore`.
 
 Update `occ.test.ts` and audit tests to assert the structured fields.
 
-### P2-4: Correct 204 responses
+### [x] P2-4: Correct 204 responses
 
 `sendSuccess(res, null, msg, 204)` calls `.json(...)`. Use
 `res.status(204).send()` for deletes. Add a `sendNoContent` helper.
 
-### P2-5: 201 Location header
+### [x] P2-5: 201 Location header
 
 For creates, set `Location` to the item URL.
 
-### P2-6: Sorting
+### [x] P2-6: Sorting
 
 Add a whitelisted `sort` (and `order`) query param to list endpoints
 (`createdAt`, `updatedAt`, `priority`, `dueDate`, `title`).

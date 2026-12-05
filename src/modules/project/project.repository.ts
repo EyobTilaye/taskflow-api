@@ -100,6 +100,8 @@ export const findByOrganization = async (
     take?: number;
     status?: ProjectStatus;
     search?: string;
+    sort?: string;
+    order?: 'asc' | 'desc';
   }
 ) => {
   const where: any = {
@@ -119,12 +121,19 @@ export const findByOrganization = async (
     ];
   }
 
+  const orderBy: any = {};
+  if (params.sort) {
+    orderBy[params.sort] = params.order ?? 'desc';
+  } else {
+    orderBy.createdAt = 'desc';
+  }
+
   const [projects, total] = await Promise.all([
     prisma.project.findMany({
       where,
       skip: params.skip || 0,
       take: params.take || 10,
-      orderBy: { createdAt: 'desc' },
+      orderBy,
       include: {
         tasks: {
           where: { deletedAt: null },

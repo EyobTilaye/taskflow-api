@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import * as userService from './user.service';
-import { sendSuccess } from '../../shared/utils/response';
+import { sendSuccess, sendNoContent } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { UpdateUserDto } from './user.dto';
 import { AuthenticationError, BadRequestError } from '../../shared/types/errors';
@@ -73,7 +73,7 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
   await userService.deleteUser(userId);
 
-  sendSuccess(res, null, 'User deleted successfully', 204);
+  sendNoContent(res);
 });
 
 /**

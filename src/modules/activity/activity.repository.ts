@@ -31,18 +31,27 @@ export const listByOrganization = async (
     take?: number;
     entityType?: string;
     entityId?: string;
+    sort?: string;
+    order?: 'asc' | 'desc';
   },
 ) => {
   const where: Prisma.ActivityLogWhereInput = { organizationId };
   if (params.entityType) where.entityType = params.entityType;
   if (params.entityId) where.entityId = params.entityId;
 
+  const orderBy: any = {};
+  if (params.sort) {
+    orderBy[params.sort] = params.order ?? 'desc';
+  } else {
+    orderBy.createdAt = 'desc';
+  }
+
   const [activity, total] = await Promise.all([
     prisma.activityLog.findMany({
       where,
       skip: params.skip || 0,
       take: params.take || 20,
-      orderBy: { createdAt: 'desc' },
+      orderBy,
       include: {
         actor: { select: { id: true, name: true, email: true } },
       },

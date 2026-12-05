@@ -120,7 +120,7 @@ export const updateTask = async (
   patch: Record<string, unknown>,
 ) => {
   return request(app)
-    .put(`/api/v1/tasks/${taskId}`)
+    .patch(`/api/v1/tasks/${taskId}`)
     .set('authorization', `Bearer ${token}`)
     .send(patch);
 };

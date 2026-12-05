@@ -80,7 +80,6 @@ describe('cross-tenant isolation', () => {
       ['get', `/api/v1/projects/${projectA}/tasks`],
       ['post', `/api/v1/projects/${projectA}/tasks`, { title: 'intruder task' }],
       ['get', `/api/v1/tasks/${taskA}`],
-      ['put', `/api/v1/tasks/${taskA}`, { title: 'stolen', version: 1 }],
       ['patch', `/api/v1/tasks/${taskA}`, { title: 'stolen', version: 1 }],
       ['delete', `/api/v1/tasks/${taskA}`],
     ];

@@ -20,6 +20,8 @@ export const listOrganizationActivity = asyncHandler(async (req: Request, res: R
     limit: query.limit,
     entityType: query.entityType,
     entityId: query.entityId,
+    sort: query.sort,
+    order: query.order,
   });
 
   sendSuccess(res, result, 'Activity retrieved successfully');

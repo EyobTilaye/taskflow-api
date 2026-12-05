@@ -29,7 +29,7 @@ describe('role matrix', () => {
   let task: string;
 
   const as = (user: TestUser) => `Bearer ${user.token}`;
-  const bearer = (user: TestUser, method: 'get' | 'post' | 'put' | 'delete', path: string) =>
+  const bearer = (user: TestUser, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string) =>
     (request(app) as any)[method](path).set('authorization', as(user));
 
   beforeAll(async () => {
@@ -113,7 +113,7 @@ describe('role matrix', () => {
       await bearer(guest, 'put', `/api/v1/organizations/${org}`).send({ description: 'nope' }),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/projects`).send({ name: 'Nope' }),
       await bearer(guest, 'post', `/api/v1/projects/${project}/tasks`).send({ title: 'Nope' }),
-      await bearer(guest, 'put', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
+      await bearer(guest, 'patch', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
       await bearer(guest, 'delete', `/api/v1/tasks/${task}`),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/members`).send({
         email: 'x@example.com',

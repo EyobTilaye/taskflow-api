@@ -148,6 +148,8 @@ export const listProjects = async (
     take: limit,
     status: params.status,
     search: params.search,
+    sort: params.sort,
+    order: params.order,
   });
 
   return buildPaginatedResponse(projects.map(formatProjectResponse), total, page, limit);

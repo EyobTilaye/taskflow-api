@@ -50,6 +50,9 @@ export const updateProjectSchema = z.object({
 });
 
 
+const projectSortField = z.enum(['createdAt', 'updatedAt', 'name', 'key', 'status']).optional();
+const sortOrder = z.enum(['asc', 'desc']).optional();
+
 export const projectListSchema = z.object({
   page: z.coerce.number()
     .int()
@@ -64,6 +67,8 @@ export const projectListSchema = z.object({
     .optional(),
   status: z.nativeEnum(ProjectStatus).optional(),
   search: z.string().optional(),
+  sort: projectSortField,
+  order: sortOrder,
 });
 export type CreateProjectDto = z.infer<typeof createProjectSchema>;
 export type UpdateProjectDto = z.infer<typeof updateProjectSchema>;

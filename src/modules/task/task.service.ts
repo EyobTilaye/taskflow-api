@@ -147,6 +147,8 @@ export const listTasks = async (
     priority: params.priority,
     assigneeId: params.assigneeId,
     search: params.search,
+    sort: params.sort,
+    order: params.order,
   });
 
   return buildPaginatedResponse(tasks.map(toTaskResponse), total, page, limit);

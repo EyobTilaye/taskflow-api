@@ -101,8 +101,8 @@ export const deleteOrganization = async (id: string, userId: string): Promise<vo
   logger.info(`Organization deleted: ${organization.name} by user ${userId}`);
 };
 
-export const getUserOrganizations = async (userId: string): Promise<OrganizationResponse[]> => {
-  const organizations = await repository.findByUserId(userId);
+export const getUserOrganizations = async (userId: string, sort?: string, order?: 'asc' | 'desc'): Promise<OrganizationResponse[]> => {
+  const organizations = await repository.findByUserId(userId, sort, order);
   return organizations.map(excludeSensitiveData);
 };
 
@@ -148,14 +148,14 @@ export const inviteMember = async (
   return membership;
 };
 
-export const getMembers = async (organizationId: string): Promise<MembershipResponse[]> => {
+export const getMembers = async (organizationId: string, sort?: string, order?: 'asc' | 'desc'): Promise<MembershipResponse[]> => {
   const organization = await repository.findById(organizationId);
   if (!organization || organization.deletedAt) {
     throw new NotFoundError("Organization");
 
   }
 
-  return repository.getMembers(organizationId);
+  return repository.getMembers(organizationId, sort, order);
 };
 
 export const updateMemberRole = async (

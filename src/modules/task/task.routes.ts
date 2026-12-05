@@ -35,14 +35,7 @@ taskRoutes.use(authenticate);
 
 taskRoutes.get('/:id', resolveTaskTenant, taskController.getTaskById);
 
-taskRoutes.put(
-  '/:id',
-  resolveTaskTenant,
-  requirePermission(PERMISSIONS.TASK_UPDATE),
-  validate(updateTaskSchema),
-  taskController.updateTask,
-);
-
+// PATCH is the only partial-update route; PUT was removed (P2-1).
 taskRoutes.patch(
   '/:id',
   resolveTaskTenant,

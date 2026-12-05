@@ -16,6 +16,8 @@ export const listOrganizationActivity = async (
     take: limit,
     entityType: params.entityType,
     entityId: params.entityId,
+    sort: params.sort,
+    order: params.order,
   });
 
   return buildPaginatedResponse(activity as ActivityResponse[], total, page, limit);

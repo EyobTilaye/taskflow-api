@@ -57,6 +57,8 @@ describe('atomic audit logging', () => {
   it('writes no log when the update is rejected (stale 409)', async () => {
     const changed = await updateTask(owner.token, task, { title: 'stale', version: 1 });
     expect(changed.status).toBe(409);
+    expect(changed.body.code).toBe('STALE_VERSION');
+    expect(changed.body.details?.currentVersion).toBe(2);
 
     const activity = await getActivity(owner.token, org);
     expect(activity.pagination.total).toBe(1);
