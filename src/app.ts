@@ -6,11 +6,15 @@ import cookieParser from 'cookie-parser';
 import { config } from './config/env';
 import { errorHandler } from './shared/middleware/errorHandler';
 import { notFoundHandler } from './shared/middleware/route-not-found.middleware';
+import { requestIdMiddleware } from './shared/middleware/requestId';
 import { healthRouter } from './modules/health/health.router';
 import { v1 } from './routes/v1';
 
 export const createApp = () => {
   const app = express();
+
+  // Request ids must exist before logging and error handling.
+  app.use(requestIdMiddleware);
 
   // Security
   app.use(helmet());

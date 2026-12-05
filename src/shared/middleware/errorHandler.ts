@@ -13,6 +13,7 @@ export const errorHandler = (
     path: req.path,
     method: req.method,
     ip: req.ip,
+    requestId: req.requestId,
   });
 
   // Our custom errors

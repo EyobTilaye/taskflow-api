@@ -56,6 +56,11 @@ export const sendError = (
     timestamp: new Date().toISOString(),
   };
 
+  const requestId = res.locals?.requestId;
+  if (typeof requestId === 'string' && requestId.length > 0) {
+    body.requestId = requestId;
+  }
+
   if (options.details !== undefined) {
     body.details = options.details;
   }

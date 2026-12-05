@@ -1,8 +1,6 @@
 import { Request, Response } from 'express';
+import { sendError } from '../utils/response';
 
 export const notFoundHandler = (req: Request, res: Response): void => {
-  res.status(404).json({
-    status: 'fail',
-    message: `Route ${req.originalUrl} not found`
-  });
+  sendError(res, `Route ${req.originalUrl} not found`, 404, { code: 'NOT_FOUND' });
 };
