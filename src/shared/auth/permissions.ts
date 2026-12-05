@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   TASK_UPDATE: 'task:update',
   TASK_DELETE: 'task:delete',
   COMMENT_CREATE: 'comment:create',
+  COMMENT_UPDATE: 'comment:update',
+  COMMENT_DELETE: 'comment:delete',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -40,6 +42,8 @@ const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     PERMISSIONS.TASK_UPDATE,
     PERMISSIONS.TASK_DELETE,
     PERMISSIONS.COMMENT_CREATE,
+    PERMISSIONS.COMMENT_UPDATE,
+    PERMISSIONS.COMMENT_DELETE,
   ],
   [MembershipRole.MANAGER]: [
     PERMISSIONS.PROJECT_CREATE,
@@ -49,11 +53,15 @@ const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     PERMISSIONS.TASK_UPDATE,
     PERMISSIONS.TASK_DELETE,
     PERMISSIONS.COMMENT_CREATE,
+    PERMISSIONS.COMMENT_UPDATE,
+    PERMISSIONS.COMMENT_DELETE,
   ],
   [MembershipRole.MEMBER]: [
     PERMISSIONS.TASK_CREATE,
     PERMISSIONS.TASK_UPDATE,
     PERMISSIONS.COMMENT_CREATE,
+    PERMISSIONS.COMMENT_UPDATE,
+    PERMISSIONS.COMMENT_DELETE,
   ],
   [MembershipRole.GUEST]: [],
 };
