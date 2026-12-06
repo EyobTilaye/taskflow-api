@@ -53,4 +53,19 @@ taskRoutes.delete(
   taskController.deleteTask,
 );
 
+// Label attachment is idempotent and shared by MANAGER/MEMBER via LABEL_ASSIGN.
+taskRoutes.post(
+  '/:id/labels/:labelId',
+  resolveTaskTenant,
+  requirePermission(PERMISSIONS.LABEL_ASSIGN),
+  taskController.attachLabel,
+);
+
+taskRoutes.delete(
+  '/:id/labels/:labelId',
+  resolveTaskTenant,
+  requirePermission(PERMISSIONS.LABEL_ASSIGN),
+  taskController.detachLabel,
+);
+
 export { projectTaskRoutes, taskRoutes };

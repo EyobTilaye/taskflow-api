@@ -1,3 +1,4 @@
+import { MembershipRole } from '@prisma/client';
 import * as repository from './project.repository';
 import * as organizationRepository from '../organization/organization.repository';
 import { 
@@ -7,10 +8,35 @@ import {
   ProjectListParams 
 } from './project.type';
 import { AuthorizationError, NotFoundError } from '../../shared/types/errors';
-import { PERMISSIONS, can } from '../../shared/auth/permissions';
+import { PERMISSIONS, can, type Permission } from '../../shared/auth/permissions';
 import { logger } from '../../shared/utils/logger/logger';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
+
+interface ProjectMembership {
+  role: MembershipRole;
+}
+
+/**
+ * Single authorization decision for every project action (central RBAC).
+ *
+ * `permission === null` means the action only requires organization
+ * membership (reads). Membership is resolved by the tenant middleware, and the
+ * service re-checks the same permission map so a non-HTTP caller cannot bypass
+ * authorization and the role matrix stays in one place.
+ */
+const authorizeProject = (
+  membership: ProjectMembership | null | undefined,
+  permission: Permission | null,
+  message: string,
+): void => {
+  if (!membership) {
+    throw new AuthorizationError(message);
+  }
+  if (permission !== null && !can(membership.role, permission)) {
+    throw new AuthorizationError(message);
+  }
+};
 
 // Helper to generate project key from name
 const generateProjectKey = (name: string): string => {
@@ -62,11 +88,13 @@ export const createProject = async (
     throw new NotFoundError("Organization");
   }
 
-  // Check if user is a member of the organization
+  // Central RBAC: membership plus the project:create permission.
   const membership = await organizationRepository.getUserRole(userId, organizationId);
-  if (!membership) {
-    throw new AuthorizationError("You don't have permission to create projects in this organization");
-  }
+  authorizeProject(
+    membership,
+    PERMISSIONS.PROJECT_CREATE,
+    "You don't have permission to create projects in this organization",
+  );
 
   // Generate project key if not provided
   let key = data.key;
@@ -119,11 +147,9 @@ export const getProjectById = async (
     throw new NotFoundError("Project");
   }
 
-  // Check if user has access to the organization
+  // Reads require membership only (no write permission).
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
-  if (!membership) {
-    throw new AuthorizationError("You don't have access to this project");
-  }
+  authorizeProject(membership, null, "You don't have access to this project");
 
   return formatProjectResponse(project);
 };
@@ -133,11 +159,9 @@ export const listProjects = async (
   userId: string,
   params: ProjectListParams
 ): Promise<PaginatedResponse<ProjectResponse>> => {
-  // Check if user is a member of the organization
+  // Reads require membership only (no write permission).
   const membership = await organizationRepository.getUserRole(userId, organizationId);
-  if (!membership) {
-    throw new AuthorizationError("You don't have access to this organization");
-  }
+  authorizeProject(membership, null, "You don't have access to this organization");
 
   const page = params.page || 1;
   const limit = Math.min(params.limit || 10, 100);
@@ -165,11 +189,12 @@ export const updateProject = async (
     throw new NotFoundError("Project");
   }
 
-  // Check if user has permission (Owner or Admin of organization)
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
-  if (!membership || !['OWNER', 'ADMIN', 'MANAGER'].includes(membership.role)) {
-    throw new AuthorizationError("You don't have permission to update this project");
-  }
+  authorizeProject(
+    membership,
+    PERMISSIONS.PROJECT_UPDATE,
+    "You don't have permission to update this project",
+  );
 
   // If name is being updated, check key uniqueness
   if (data.name && data.name !== project.name) {
@@ -208,11 +233,12 @@ export const archiveProject = async (
     throw new NotFoundError("Project");
   }
 
-  // Check if user has permission (Owner or Admin of organization)
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
-  if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
-    throw new AuthorizationError("You don't have permission to archive this project");
-  }
+  authorizeProject(
+    membership,
+    PERMISSIONS.PROJECT_ARCHIVE,
+    "You don't have permission to archive this project",
+  );
 
   await repository.softDelete(projectId);
   logger.info(`Project archived: ${project.name} (${project.key}) by user ${userId}`);
@@ -227,11 +253,13 @@ export const restoreProject = async (
     throw new NotFoundError("Project");
   }
 
-  // Check permission before mutating the archived row.
+  // Restore is an update; the route gate uses PROJECT_UPDATE, so mirror it.
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
-  if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
-    throw new AuthorizationError("You don't have permission to restore this project");
-  }
+  authorizeProject(
+    membership,
+    PERMISSIONS.PROJECT_UPDATE,
+    "You don't have permission to restore this project",
+  );
 
   // Restoring an active project is a no-op; only an archived row is updated.
   const restored = project.deletedAt ? await repository.restore(projectId) : project;
@@ -249,9 +277,11 @@ export const deleteProject = async (
   }
 
   const membership = await organizationRepository.getUserRole(userId, project.organizationId);
-  if (!membership || !can(membership.role, PERMISSIONS.PROJECT_DELETE)) {
-    throw new AuthorizationError("You don't have permission to delete this project");
-  }
+  authorizeProject(
+    membership,
+    PERMISSIONS.PROJECT_DELETE,
+    "You don't have permission to delete this project",
+  );
 
   await repository.hardDelete(projectId);
   logger.info(`Project permanently deleted: ${project.name} (${project.key}) by user ${userId}`);
@@ -261,11 +291,9 @@ export const getProjectStats = async (
   organizationId: string,
   userId: string
 ) => {
-  // Check if user is a member
+  // Reads require membership only (no write permission).
   const membership = await organizationRepository.getUserRole(userId, organizationId);
-  if (!membership) {
-    throw new AuthorizationError("You don't have access to this organization");
-  }
+  authorizeProject(membership, null, "You don't have access to this organization");
 
   const stats = await repository.getProjectStats(organizationId);
   

@@ -34,7 +34,7 @@ You cannot add OCC or audit to tasks that do not exist. Do not start at step 3.
   `member:remove`, `member:role:update`, `project:create`, `project:update`,
   `project:archive`, `task:create`, `task:assign`, `task:update`, `task:delete`, `comment:create`.
 
-Matrix (from `docs/system_design.md`):
+Matrix (from `docs/system-design.md`):
 
 | Permission             | OWNER | ADMIN | MANAGER | MEMBER | GUEST |
 | ---------------------- | :---: | :---: | :-----: | :----: | :---: |
@@ -216,7 +216,7 @@ Rules:
 
 Work in small slices; one slice per session. Persist decisions in this file, not in chat.
 
-1. **New session per slice.** Start with: "Read `docs/phase-1-plan.md` and only the files listed for Slice N."
+1. **New session per slice.** Start with: "Read `docs/plans/completed/phase-1-plan.md` and only the files listed for Slice N."
 2. **`/compact` only inside a slice** when the transcript gets long; it is lossy, so never rely on it for exact contracts.
 3. **Commit after every slice** so a new session can inspect `git log`/`git diff` instead of re-reading everything.
 4. **Keep prompts scoped:** one deliverable, explicit files, explicit acceptance command.
@@ -258,4 +258,4 @@ Suggested split:
 - [x] Integration tests prove cross-tenant denial, role matrix, `409` on stale write,
       and atomic audit logging.
 - [x] No endpoint trusts a tenant id without resolving membership.
-- [x] `docs/system_design.md` updated with the concurrency and audit decisions.
+- [x] `docs/system-design.md` updated with the concurrency and audit decisions.

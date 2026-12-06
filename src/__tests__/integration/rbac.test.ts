@@ -97,12 +97,26 @@ describe('role matrix', () => {
   });
 
   it('guest can read but cannot write anything', async () => {
+    const ownerComment = await bearer(owner, 'post', `/api/v1/tasks/${task}/comments`).send({
+      content: 'Owner comment',
+    });
+    expect(ownerComment.status).toBe(201);
+    const ownerCommentId = ownerComment.body.data.id as string;
+
+    const ownerLabel = await bearer(owner, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Guest Read Label',
+    });
+    expect(ownerLabel.status).toBe(201);
+    const ownerLabelId = ownerLabel.body.data.id as string;
+
     const reads = [
       await bearer(guest, 'get', `/api/v1/organizations/${org}`),
       await bearer(guest, 'get', `/api/v1/organizations/${org}/members`),
+      await bearer(guest, 'get', `/api/v1/organizations/${org}/labels`),
       await bearer(guest, 'get', `/api/v1/projects/${project}`),
       await bearer(guest, 'get', `/api/v1/tasks/${task}`),
       await bearer(guest, 'get', `/api/v1/projects/${project}/tasks`),
+      await bearer(guest, 'get', `/api/v1/tasks/${task}/comments`),
       await bearer(guest, 'get', `/api/v1/organizations/${org}/activity`),
     ];
     for (const res of reads) {
@@ -115,6 +129,14 @@ describe('role matrix', () => {
       await bearer(guest, 'post', `/api/v1/projects/${project}/tasks`).send({ title: 'Nope' }),
       await bearer(guest, 'patch', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
       await bearer(guest, 'delete', `/api/v1/tasks/${task}`),
+      await bearer(guest, 'post', `/api/v1/tasks/${task}/comments`).send({ content: 'Nope' }),
+      await bearer(guest, 'patch', `/api/v1/comments/${ownerCommentId}`).send({ content: 'Nope' }),
+      await bearer(guest, 'delete', `/api/v1/comments/${ownerCommentId}`),
+      await bearer(guest, 'post', `/api/v1/organizations/${org}/labels`).send({ name: 'Nope' }),
+      await bearer(guest, 'patch', `/api/v1/labels/${ownerLabelId}`).send({ name: 'Nope' }),
+      await bearer(guest, 'delete', `/api/v1/labels/${ownerLabelId}`),
+      await bearer(guest, 'post', `/api/v1/tasks/${task}/labels/${ownerLabelId}`),
+      await bearer(guest, 'delete', `/api/v1/tasks/${task}/labels/${ownerLabelId}`),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/members`).send({
         email: 'x@example.com',
         role: 'GUEST',
@@ -155,6 +177,76 @@ describe('role matrix', () => {
     expect(removedOwn.status).toBe(403);
   });
 
+  it('member can comment and edit or delete their own, but not another member’s', async () => {
+    const commentTask = await createTask(member.token, project, 'Member Comment Task');
+
+    const created = await bearer(member, 'post', `/api/v1/tasks/${commentTask}/comments`).send({
+      content: 'Mine',
+    });
+    expect(created.status).toBe(201);
+    const commentId = created.body.data.id as string;
+
+    const edited = await bearer(member, 'patch', `/api/v1/comments/${commentId}`).send({
+      content: 'Mine edited',
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.content).toBe('Mine edited');
+
+    const foreignEdit = await bearer(member2, 'patch', `/api/v1/comments/${commentId}`).send({
+      content: 'Not yours',
+    });
+    expect(foreignEdit.status).toBe(403);
+
+    const foreignDelete = await bearer(member2, 'delete', `/api/v1/comments/${commentId}`);
+    expect(foreignDelete.status).toBe(403);
+
+    const ownDelete = await bearer(member, 'delete', `/api/v1/comments/${commentId}`);
+    expect(ownDelete.status).toBe(204);
+  });
+
+  it('manager and member label permissions follow the matrix', async () => {
+    const created = await bearer(manager, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Manager Label',
+    });
+    expect(created.status).toBe(201);
+    const labelId = created.body.data.id as string;
+
+    const updated = await bearer(manager, 'patch', `/api/v1/labels/${labelId}`).send({
+      color: '#334155',
+    });
+    expect(updated.status).toBe(200);
+
+    const managerDelete = await bearer(manager, 'delete', `/api/v1/labels/${labelId}`);
+    expect(managerDelete.status).toBe(403);
+
+    const memberCreate = await bearer(member, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Member Label',
+    });
+    expect(memberCreate.status).toBe(403);
+
+    const memberUpdate = await bearer(member, 'patch', `/api/v1/labels/${labelId}`).send({
+      name: 'Nope',
+    });
+    expect(memberUpdate.status).toBe(403);
+
+    const memberDelete = await bearer(member, 'delete', `/api/v1/labels/${labelId}`);
+    expect(memberDelete.status).toBe(403);
+
+    const attach = await bearer(member, 'post', `/api/v1/tasks/${task}/labels/${labelId}`);
+    expect(attach.status).toBe(200);
+
+    const detach = await bearer(member, 'delete', `/api/v1/tasks/${task}/labels/${labelId}`);
+    expect(detach.status).toBe(200);
+
+    const adminCreated = await bearer(admin, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Admin Label',
+    });
+    expect(adminCreated.status).toBe(201);
+
+    const adminDelete = await bearer(admin, 'delete', `/api/v1/labels/${adminCreated.body.data.id}`);
+    expect(adminDelete.status).toBe(204);
+  });
+
   it('manager can assign and delete tasks', async () => {
     const current = await getTask(manager.token, task);
     const assigned = await updateTask(manager.token, task, {
@@ -182,6 +274,24 @@ describe('role matrix', () => {
 
     const remove = await bearer(member, 'delete', `/api/v1/organizations/${org}/members/${member2.id}`);
     expect(remove.status).toBe(403);
+  });
+
+  it('project restore uses the central PROJECT_UPDATE permission', async () => {
+    const restorable = await createProject(owner.token, org, 'Restore Project');
+
+    const archived = await bearer(owner, 'post', `/api/v1/projects/${restorable}/archive`);
+    expect(archived.status).toBe(204);
+
+    // MANAGER has project:update, so route and service must agree on restore.
+    const managerRestore = await bearer(manager, 'post', `/api/v1/projects/${restorable}/restore`);
+    expect(managerRestore.status).toBe(200);
+
+    const archivedAgain = await bearer(owner, 'post', `/api/v1/projects/${restorable}/archive`);
+    expect(archivedAgain.status).toBe(204);
+
+    // MEMBER lacks project:update and is denied by both layers.
+    const memberRestore = await bearer(member, 'post', `/api/v1/projects/${restorable}/restore`);
+    expect(memberRestore.status).toBe(403);
   });
 
   it('owner can archive and permanently delete a project, then delete the org (last)', async () => {

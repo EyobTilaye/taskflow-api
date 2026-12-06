@@ -19,6 +19,14 @@ const taskInclude = {
       email: true,
     },
   },
+  labels: {
+    include: {
+      label: { select: { id: true, name: true, color: true } },
+    },
+  },
+  _count: {
+    select: { comments: { where: { deletedAt: null } } },
+  },
 } satisfies Prisma.TaskInclude;
 
 export const create = async (data: {
@@ -70,6 +78,7 @@ export const findByProject = async (
     status?: TaskStatus;
     priority?: TaskPriority;
     assigneeId?: string;
+    labelId?: string;
     search?: string;
     sort?: string;
     order?: 'asc' | 'desc';
@@ -83,6 +92,7 @@ export const findByProject = async (
   if (params.status) where.status = params.status;
   if (params.priority) where.priority = params.priority;
   if (params.assigneeId) where.assigneeId = params.assigneeId;
+  if (params.labelId) where.labels = { some: { labelId: params.labelId } };
   if (params.search) {
     where.OR = [
       { title: { contains: params.search, mode: 'insensitive' } },

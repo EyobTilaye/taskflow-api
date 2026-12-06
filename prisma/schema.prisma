@@ -119,6 +119,7 @@ model Organization {
   memberships   Membership[]
   projects      Project[]
   activityLogs  ActivityLog[]
+  labels        Label[]
 
   @@index([slug])
   @@map("organizations")
@@ -195,6 +196,7 @@ model Task {
   creator         User           @relation("CreatedTasks", fields: [creatorId], references: [id])
   assignee        User?          @relation("AssignedTasks", fields: [assigneeId], references: [id])
   comments        Comment[]
+  labels          TaskLabel[]
 
   @@index([projectId])
   @@index([assigneeId])
@@ -221,6 +223,36 @@ model Comment {
   @@index([taskId])
   @@map("comments")
 }
+
+model Label {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  color          String   @default("#64748b")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tasks          TaskLabel[]
+
+  @@index([organizationId])
+  @@map("labels")
+}
+
+model TaskLabel {
+  taskId    String
+  labelId   String
+  createdAt DateTime @default(now())
+
+  task      Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label     Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+  @@map("task_labels")
+}
+
 model ActivityLog {
   id             String   @id @default(uuid())
   organizationId String
