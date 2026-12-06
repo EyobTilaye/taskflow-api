@@ -23,6 +23,7 @@ describe('cross-tenant isolation', () => {
   let projectA: string;
   let taskA: string;
   let commentA: string;
+  let labelA: string;
   let orgB: string;
 
   beforeAll(async () => {
@@ -38,6 +39,14 @@ describe('cross-tenant isolation', () => {
       .send({ content: 'Tenant A comment' });
     expect(comment.status).toBe(201);
     commentA = comment.body.data.id as string;
+
+    const label = await request(app)
+      .post(`/api/v1/organizations/${orgA}/labels`)
+      .set('authorization', `Bearer ${alice.token}`)
+      .send({ name: 'Tenant A Label' });
+    expect(label.status).toBe(201);
+    labelA = label.body.data.id as string;
+
     orgB = await createOrganization(bob.token, `Org B ${Date.now()}`);
   });
 
@@ -114,6 +123,24 @@ describe('cross-tenant isolation', () => {
     }
   });
 
+  it('denies all label routes to a non-member with 404', async () => {
+    const cases: Array<[string, string, unknown?]> = [
+      ['get', `/api/v1/organizations/${orgA}/labels`],
+      ['post', `/api/v1/organizations/${orgA}/labels`, { name: 'intruder label' }],
+      ['patch', `/api/v1/labels/${labelA}`, { name: 'stolen' }],
+      ['delete', `/api/v1/labels/${labelA}`],
+      ['post', `/api/v1/tasks/${taskA}/labels/${labelA}`],
+      ['delete', `/api/v1/tasks/${taskA}/labels/${labelA}`],
+    ];
+
+    for (const [method, path, body] of cases) {
+      const req = (request(app) as any)[method](path);
+      const res = await asBob(body ? req.send(body) : req);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
+      expect(res.body.success).toBe(false);
+    }
+  });
+
   it('denies the activity log of another tenant with 404', async () => {
     const res = await asBob(request(app).get(`/api/v1/organizations/${orgA}/activity`));
     expect(res.status).toBe(404);
@@ -155,5 +182,11 @@ describe('cross-tenant isolation', () => {
       .set('authorization', `Bearer ${alice.token}`)
       .send({ content: 'nope' });
     expect(comment.status).toBe(404);
+
+    const label = await request(app)
+      .patch(`/api/v1/labels/${unknown}`)
+      .set('authorization', `Bearer ${alice.token}`)
+      .send({ name: 'nope' });
+    expect(label.status).toBe(404);
   });
 });

@@ -103,9 +103,16 @@ describe('role matrix', () => {
     expect(ownerComment.status).toBe(201);
     const ownerCommentId = ownerComment.body.data.id as string;
 
+    const ownerLabel = await bearer(owner, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Guest Read Label',
+    });
+    expect(ownerLabel.status).toBe(201);
+    const ownerLabelId = ownerLabel.body.data.id as string;
+
     const reads = [
       await bearer(guest, 'get', `/api/v1/organizations/${org}`),
       await bearer(guest, 'get', `/api/v1/organizations/${org}/members`),
+      await bearer(guest, 'get', `/api/v1/organizations/${org}/labels`),
       await bearer(guest, 'get', `/api/v1/projects/${project}`),
       await bearer(guest, 'get', `/api/v1/tasks/${task}`),
       await bearer(guest, 'get', `/api/v1/projects/${project}/tasks`),
@@ -125,6 +132,11 @@ describe('role matrix', () => {
       await bearer(guest, 'post', `/api/v1/tasks/${task}/comments`).send({ content: 'Nope' }),
       await bearer(guest, 'patch', `/api/v1/comments/${ownerCommentId}`).send({ content: 'Nope' }),
       await bearer(guest, 'delete', `/api/v1/comments/${ownerCommentId}`),
+      await bearer(guest, 'post', `/api/v1/organizations/${org}/labels`).send({ name: 'Nope' }),
+      await bearer(guest, 'patch', `/api/v1/labels/${ownerLabelId}`).send({ name: 'Nope' }),
+      await bearer(guest, 'delete', `/api/v1/labels/${ownerLabelId}`),
+      await bearer(guest, 'post', `/api/v1/tasks/${task}/labels/${ownerLabelId}`),
+      await bearer(guest, 'delete', `/api/v1/tasks/${task}/labels/${ownerLabelId}`),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/members`).send({
         email: 'x@example.com',
         role: 'GUEST',
@@ -190,6 +202,49 @@ describe('role matrix', () => {
 
     const ownDelete = await bearer(member, 'delete', `/api/v1/comments/${commentId}`);
     expect(ownDelete.status).toBe(204);
+  });
+
+  it('manager and member label permissions follow the matrix', async () => {
+    const created = await bearer(manager, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Manager Label',
+    });
+    expect(created.status).toBe(201);
+    const labelId = created.body.data.id as string;
+
+    const updated = await bearer(manager, 'patch', `/api/v1/labels/${labelId}`).send({
+      color: '#334155',
+    });
+    expect(updated.status).toBe(200);
+
+    const managerDelete = await bearer(manager, 'delete', `/api/v1/labels/${labelId}`);
+    expect(managerDelete.status).toBe(403);
+
+    const memberCreate = await bearer(member, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Member Label',
+    });
+    expect(memberCreate.status).toBe(403);
+
+    const memberUpdate = await bearer(member, 'patch', `/api/v1/labels/${labelId}`).send({
+      name: 'Nope',
+    });
+    expect(memberUpdate.status).toBe(403);
+
+    const memberDelete = await bearer(member, 'delete', `/api/v1/labels/${labelId}`);
+    expect(memberDelete.status).toBe(403);
+
+    const attach = await bearer(member, 'post', `/api/v1/tasks/${task}/labels/${labelId}`);
+    expect(attach.status).toBe(200);
+
+    const detach = await bearer(member, 'delete', `/api/v1/tasks/${task}/labels/${labelId}`);
+    expect(detach.status).toBe(200);
+
+    const adminCreated = await bearer(admin, 'post', `/api/v1/organizations/${org}/labels`).send({
+      name: 'Admin Label',
+    });
+    expect(adminCreated.status).toBe(201);
+
+    const adminDelete = await bearer(admin, 'delete', `/api/v1/labels/${adminCreated.body.data.id}`);
+    expect(adminDelete.status).toBe(204);
   });
 
   it('manager can assign and delete tasks', async () => {
