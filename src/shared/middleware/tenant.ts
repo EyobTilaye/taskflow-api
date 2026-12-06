@@ -3,6 +3,7 @@ import * as orgRepository from '../../modules/organization/organization.reposito
 import * as projectRepository from '../../modules/project/project.repository';
 import * as taskRepository from '../../modules/task/task.repository';
 import * as commentRepository from '../../modules/comment/comment.repository';
+import * as labelRepository from '../../modules/label/label.repository';
 import { AuthorizationError, NotFoundError } from '../types/errors';
 import { Permission, can } from '../auth/permissions';
 
@@ -175,6 +176,29 @@ export const resolveCommentTenant = async (
       comment.task.project.organizationId,
       'Comment',
     );
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Resolves the caller's membership using a label id in `req.params.id`.
+ * Loads label -> organization, then verifies membership. Soft-deleted labels
+ * and organizations are treated as missing.
+ */
+export const resolveLabelTenant = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const userId = requireUserId(req);
+    const label = await labelRepository.findByIdWithOrg(getParam(req.params.id));
+    if (!label || !label.organization || label.organization.deletedAt) {
+      throw new NotFoundError('Label');
+    }
+    await checkMembership(req, userId, label.organization.id, 'Label');
     next();
   } catch (error) {
     next(error);
