@@ -1,5 +1,9 @@
 # Database Design
 
+> **Derived document.** `prisma/schema.prisma` is the canonical source of truth
+> for the data model. This file explains the design and the reasoning; if the
+> two disagree, `schema.prisma` wins.
+
 ## Overview
 
 TaskFlow is a **multi-tenant** project management platform.

@@ -148,7 +148,7 @@ Changes:
 - Keep `PATCH /users/me/avatar` and `DELETE /users/me`, both self-only.
 
 Files: `user.routes.ts`, `user.controller.ts`, `user.service.ts`,
-`docs/system_design.md`.
+`docs/system-design.md`.
 
 Acceptance:
 - `GET /api/v1/users/:anyId` without a token → `401` (and the route is gone).
@@ -193,7 +193,7 @@ Changes (recommended):
 - Return `404` for both missing and foreign resources on item routes. Keep `403`
   only when the caller is a member but lacks the permission.
 - Update `cross-tenant.test.ts` expectations from `403`→`404` for foreign ids.
-- Document the choice in `docs/system_design.md`.
+- Document the choice in `docs/system-design.md`.
 
 Acceptance: foreign and unknown ids are indistinguishable from the response.
 
@@ -391,7 +391,7 @@ with a Postgres service container and a migrated `taskflow_test`.
 - If a deprecation window is required, keep the old paths returning
   `410 Gone` with `{ "code": "ENDPOINT_MOVED", "location": "/api/v1/..." }` for
   one release.
-- Update `docs/system_design.md`, `docs/database_design.md` (refresh tokens,
+- Update `docs/system-design.md`, `docs/database-design.md` (refresh tokens,
   partial index), and all integration helpers/tests in the same change.
 
 ## Test plan (must stay green)

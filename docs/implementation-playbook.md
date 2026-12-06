@@ -4,8 +4,8 @@ This repo is implemented **one slice per session**. Each slice is sized to fit a
 small context window (free/small models). The plan files are the source of
 truth:
 
-- `docs/phase-2-plan.md` — Comments + Labels
-- `docs/phase-3-plan.md` — Redis + BullMQ
+- `docs/plans/active/phase-2-plan.md` — Comments + Labels
+- `docs/plans/active/phase-3-plan.md` — Redis + BullMQ
 
 ## Non-negotiable rules
 

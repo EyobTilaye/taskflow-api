@@ -1,8 +1,12 @@
 # TaskFlow API - System Design Document
 
-> Version: 1.0
+> Version: 1.1
 > Author: Eyob
-> Status: Design Phase
+> Last verified: 2026-12-06 (Phase 3).
+>
+> This document explains the architecture and the reasoning behind it. It is
+> kept in sync with `main`; when it disagrees with the code, the code wins.
+> Canonical schema: `prisma/schema.prisma`.
 
 ---
 
@@ -940,7 +944,7 @@ apply extension resolution to it; use static imports instead.
 - The audit repository accepts `Prisma.TransactionClient`, so it composes with
   any mutation that needs documenting.
 
-See `docs/phase-1-plan.md` for the implementation contract.
+See `docs/plans/completed/phase-1-plan.md` for the implementation contract.
 
 ## Testing
 

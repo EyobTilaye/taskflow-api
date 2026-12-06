@@ -55,6 +55,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Verify OpenAPI is up to date
+        run: |
+          npm run openapi:generate
+          git diff --exit-code docs/openapi.json
+
       - name: Test
         run: npx vitest run
 

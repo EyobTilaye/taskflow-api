@@ -18,14 +18,14 @@
 
 ## Why this is Phase 2
 
-`docs/product_requirements.md` core features: Authentication, Organizations,
+`docs/product-requirements.md` core features: Authentication, Organizations,
 Members, Roles & Permissions, Projects, Tasks, **Comments**, **Labels**,
 Activity Logs. Everything except Comments and Labels is implemented. The rest
 (notifications, file uploads, calendar, AI, analytics) are "Future Features".
 
 ## Out of scope: Redis & BullMQ
 
-Redis caching and BullMQ workers are **Phase 3** (`docs/phase-3-plan.md`).
+Redis caching and BullMQ workers are **Phase 3** (`docs/plans/active/phase-3-plan.md`).
 Do not add them here.
 
 ## Current reality / dependencies
@@ -40,18 +40,8 @@ Do not add them here.
   `authenticate`, `validate`, `idempotency()`, `buildPaginatedResponse`,
   `activityRepository.record(tx, ...)`, `sendSuccess/sendCreated/sendNoContent`.
 - `toTaskResponse` strips relations; it must gain `labels` and `commentCount`.
-- `docs/openapi.ts` is hand-maintained; regenerate `docs/openapi.json` with
+- `src/docs/openapi.ts` is hand-maintained; regenerate `docs/openapi.json` with
   `npm run openapi:generate`.
-
-## Prerequisites
-
-1. Merge PR #1 (`feature/api-hardening`) into `main`.
-2. Branch from updated `main`:
-   ```bash
-   git checkout main && git pull origin main
-   git checkout -b feature/comments-labels
-   ```
-3. Test database ready (`taskflow_test`); see `src/__tests__/setup.ts`.
 
 ## Slice map
 
@@ -67,7 +57,7 @@ Do not add them here.
 | P2-8 | Label controller/routes/mount | task controller/routes, label service, tenant, v1 | typecheck, lint |
 | P2-9 | Task integration (labels, commentCount, filter, attach/detach) | task repo/service/type/dto/routes | typecheck, lint |
 | P2-10 | Label + task integration tests | helpers, comments test, cross-tenant, rbac, routes | vitest labels |
-| P2-11 | Docs + OpenAPI + DoD | openapi.ts, system_design.md, this plan | openapi:generate, build |
+| P2-11 | Docs + OpenAPI + DoD | openapi.ts, system-design.md, this plan | openapi:generate, build |
 
 ---
 
@@ -149,7 +139,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-1".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-1".
 
 Read only:
 - src/shared/auth/permissions.ts
@@ -246,7 +236,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-2".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-2".
 
 Read only:
 - src/modules/task/task.dto.ts
@@ -316,7 +306,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-3".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-3".
 
 Read only:
 - src/modules/task/task.service.ts
@@ -382,7 +372,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-4".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-4".
 
 Read only:
 - src/modules/task/task.controller.ts
@@ -448,7 +438,7 @@ npx vitest run src/__tests__/integration/comments.test.ts
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-5".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-5".
 
 Read only:
 - src/__tests__/integration/helpers.ts
@@ -556,7 +546,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-6".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-6".
 
 Read only:
 - prisma/schema.prisma
@@ -625,7 +615,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-7".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-7".
 
 Read only:
 - src/modules/task/task.dto.ts
@@ -689,7 +679,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-8".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-8".
 
 Read only:
 - src/modules/task/task.controller.ts
@@ -773,7 +763,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-9".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-9".
 
 Read only:
 - src/modules/task/task.repository.ts
@@ -839,7 +829,7 @@ npx vitest run src/__tests__/integration/labels.test.ts
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-10".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-10".
 
 Read only:
 - src/__tests__/integration/helpers.ts
@@ -868,15 +858,15 @@ Document the new modules and publish the contract.
 ### Read only
 - `src/docs/openapi.ts` (only the task/organization path sections; use `grep -n`
   to find them — do not read the whole file)
-- `docs/system_design.md` (only the Comment/Label and Permission Matrix
+- `docs/system-design.md` (only the Comment/Label and Permission Matrix
   sections)
-- `docs/phase-2-plan.md`
+- `docs/plans/active/phase-2-plan.md`
 
 ### Create/modify
 - `src/docs/openapi.ts`
 - `docs/openapi.json` (generated)
-- `docs/system_design.md`
-- `docs/phase-2-plan.md` (tick the DoD boxes)
+- `docs/system-design.md`
+- `docs/plans/active/phase-2-plan.md` (tick the DoD boxes)
 
 ### Contract
 - Add OpenAPI paths/schemas for comments and labels, including:
@@ -888,7 +878,7 @@ Document the new modules and publish the contract.
   - comment author/moderation rules and soft delete;
   - label per-org case-insensitive uniqueness, soft delete, name reuse;
   - attach/detach semantics and audit actions.
-- Add the new permission rows to the matrix in `docs/system_design.md`.
+- Add the new permission rows to the matrix in `docs/system-design.md`.
 - Run `npm run openapi:generate`.
 
 ### Acceptance
@@ -904,18 +894,18 @@ npm run build
 
 ### Prompt
 ```text
-Read docs/phase-2-plan.md and follow ONLY "Slice P2-11".
+Read docs/plans/active/phase-2-plan.md and follow ONLY "Slice P2-11".
 
 Read only:
 - src/docs/openapi.ts (grep the task/organization sections; do not read it all)
-- docs/system_design.md (Comment/Label and Permission Matrix sections only)
-- docs/phase-2-plan.md
+- docs/system-design.md (Comment/Label and Permission Matrix sections only)
+- docs/plans/active/phase-2-plan.md
 
 Create/modify only:
 - src/docs/openapi.ts
 - docs/openapi.json
-- docs/system_design.md
-- docs/phase-2-plan.md
+- docs/system-design.md
+- docs/plans/active/phase-2-plan.md
 
 Acceptance: npm run openapi:generate && npm run typecheck && npm run lint && npm run build
 Commit: docs(api): document comments and labels in OpenAPI and system design
@@ -929,7 +919,7 @@ Commit: docs(api): document comments and labels in OpenAPI and system design
 - [ ] Comments: CRUD, permissions, soft delete, pagination, audit.
 - [ ] Labels: CRUD, per-org uniqueness, attach/detach, task filtering, audit.
 - [ ] Every new route returns `404` to non-members (no existence leak).
-- [ ] OpenAPI contract and `docs/system_design.md` updated.
+- [ ] OpenAPI contract and `docs/system-design.md` updated.
 - [ ] Merged to `main` through a PR with green CI.
 
 ## Default decisions
