@@ -7,6 +7,7 @@ import {
   projectRoutes,
 } from '../modules/project/project.routes';
 import { projectTaskRoutes, taskRoutes } from '../modules/task/task.routes';
+import { taskCommentRoutes, commentRoutes } from '../modules/comment/comment.routes';
 import { activityRoutes } from '../modules/activity/activity.routes';
 import { openapiDocument } from '../docs/openapi';
 import { writeRateLimiter } from '../shared/middleware/rateLimit';
@@ -42,5 +43,7 @@ v1.use('/organizations', activityRoutes);
 v1.use('/projects', projectRoutes);
 v1.use('/projects', projectTaskRoutes);
 v1.use('/tasks', taskRoutes);
+v1.use('/tasks', taskCommentRoutes);
+v1.use('/comments', commentRoutes);
 
 export { v1 };
