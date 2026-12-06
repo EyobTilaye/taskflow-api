@@ -136,24 +136,25 @@ Each comment has:
 - Content
 - Timestamp
 
+Comments are soft-deleted (`deletedAt`). Listings and the task `commentCount`
+only include live rows, and every comment change is audited.
+
 ---
 
 ## Label
 
-Labels categorize tasks.
+Organization-scoped, color-coded tags that categorize tasks.
 
-Examples:
+Stores:
 
-- Backend
-- Frontend
-- Bug
-- Feature
-- Documentation
-- Urgent
+- Name (unique per organization, case-insensitively, among live labels)
+- Color (`#RRGGBB`, default `#64748b`)
+- Soft-delete timestamp
 
-A label can belong to many tasks.
-
-A task can have many labels.
+A label belongs to exactly one organization, and a label can be attached to
+many tasks. A task can have many labels. Links live in the `TaskLabel` join
+table, whose composite primary key `(taskId, labelId)` makes attach/detach
+idempotent. Deleting a label is a soft delete; its name is released for reuse.
 
 ---
 
@@ -189,11 +190,17 @@ Project
 Task
 → has many Comments
 
-Task
+Task ↔ Label
+→ many-to-many through TaskLabel
+
+Organization
 → has many Labels
 
 Label
-→ belongs to many Tasks
+→ belongs to one Organization
+
+Label
+→ is attached to many Tasks
 
 User
 → creates many Tasks
@@ -318,6 +325,30 @@ Indexes:
 
 ---
 
+## Label
+
+Indexes:
+
+- organizationId
+
+Unique (partial — only live rows, case-insensitive):
+
+- (organizationId, lower(name)) WHERE `deletedAt IS NULL`
+
+---
+
+## TaskLabel
+
+Composite primary key:
+
+- (taskId, labelId)
+
+Indexes:
+
+- labelId
+
+---
+
 ## ActivityLog
 
 Immutable audit trail. One row per meaningful change, written in the same
@@ -327,7 +358,8 @@ Stores:
 
 - Organization (tenant scope)
 - Actor (who did it)
-- Entity type + id (`task` | `project` | `membership`)
+- Entity type + id
+  (`task` | `project` | `membership` | `comment` | `label`)
 - Action (e.g. `task.status_changed`)
 - Metadata (JSON: `{ from, to }` and similar)
 - Timestamp
@@ -348,16 +380,18 @@ Indexes:
 - Task
 - Project
 - Comment
+- Label
 
 Reason:
 
-Users should be able to recover accidentally deleted data.
+Users should be able to recover accidentally deleted data. A soft-deleted label
+releases its name for reuse while its row is kept for history.
 
 ---
 
 ## Hard Delete
 
-- Label (if unused)
+- TaskLabel links when a task or label is hard-deleted (FK cascade)
 - ActivityLog (never deleted under normal operation)
 
 ---
