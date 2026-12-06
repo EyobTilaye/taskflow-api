@@ -915,11 +915,11 @@ Commit: docs(api): document comments and labels in OpenAPI and system design
 
 ## Definition of done for Phase 2
 
-- [ ] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass.
-- [ ] Comments: CRUD, permissions, soft delete, pagination, audit.
-- [ ] Labels: CRUD, per-org uniqueness, attach/detach, task filtering, audit.
-- [ ] Every new route returns `404` to non-members (no existence leak).
-- [ ] OpenAPI contract and `docs/system-design.md` updated.
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass.
+- [x] Comments: CRUD, permissions, soft delete, pagination, audit.
+- [x] Labels: CRUD, per-org uniqueness, attach/detach, task filtering, audit.
+- [x] Every new route returns `404` to non-members (no existence leak).
+- [x] OpenAPI contract and `docs/system-design.md` updated.
 - [ ] Merged to `main` through a PR with green CI.
 
 ## Default decisions

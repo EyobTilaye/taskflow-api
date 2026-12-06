@@ -85,10 +85,14 @@ Tasks
 Comments
 
 - Comment on task
+- Edit or soft-delete your own comment
+- Owner/Admin moderation of any comment
 
 Labels
 
-- Categorize tasks
+- Create, rename, recolor, and soft-delete labels per organization
+- Attach and detach labels on tasks (many-to-many)
+- Filter tasks by label
 
 Activity Log
 
@@ -296,6 +300,13 @@ Comment
 
 Discussion on tasks.
 
+Rules:
+
+- Any member with `comment:create` may comment; GUEST is read-only.
+- Authors may edit or soft-delete their own comments.
+- OWNER and ADMIN may moderate any comment in their organization.
+- Soft delete keeps the row, hides it from listings, and audits the change.
+
 ---
 
 Label
@@ -308,6 +319,15 @@ Examples
 - Backend
 - Frontend
 - Urgent
+
+Rules:
+
+- A label belongs to one organization.
+- Names are unique per organization, case-insensitively, among live labels.
+- Delete is a soft delete; the name is released and may be reused.
+- Tasks attach labels many-to-many via `label:assign`; attach and detach are
+  idempotent.
+- Label and attachment changes are recorded in the activity log.
 
 ---
 
@@ -487,21 +507,31 @@ Archived projects cannot receive new tasks.
 
 Deleted tasks are soft deleted.
 
+Comment authors own their comments; OWNER/ADMIN may moderate any comment.
+Guests can read comments and labels but cannot create or modify them.
+Label names are unique per organization (case-insensitively) and reusable after
+soft delete. Attach and detach are idempotent.
+
 ---
 
 # 14. Permission Matrix
 
-| Action              | Owner | Admin | Manager | Member |   Guest   |
-| ------------------- | :---: | :---: | :-----: | :----: | :-------: |
-| Create Organization |  ✅   |  ❌   |   ❌    |   ❌   |    ❌     |
-| Invite Members      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
-| Remove Members      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
-| Create Project      |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
-| Archive Project     |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
-| Delete Project      |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
-| Create Task         |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
-| Assign Task         |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
-| Comment             |  ✅   |  ✅   |   ✅    |   ✅   | Read Only |
+| Action                   | Owner | Admin | Manager | Member |   Guest   |
+| ------------------------ | :---: | :---: | :-----: | :----: | :-------: |
+| Create Organization      |  ✅   |  ❌   |   ❌    |   ❌   |    ❌     |
+| Invite Members           |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Remove Members           |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Create Project           |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
+| Archive Project          |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Delete Project           |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Create Task              |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
+| Assign Task              |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
+| Create Comment           |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
+| Edit/Delete Own Comment  |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
+| Moderate Any Comment     |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Create/Update Label      |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
+| Delete Label             |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
+| Assign Label to Task     |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
 
 ---
 

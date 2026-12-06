@@ -80,6 +80,8 @@ export const openapiDocument = {
     { name: 'Organizations' },
     { name: 'Projects' },
     { name: 'Tasks' },
+    { name: 'Comments' },
+    { name: 'Labels' },
     { name: 'Activity' },
     { name: 'Docs' },
   ],
@@ -508,6 +510,7 @@ export const openapiDocument = {
           { name: 'status', in: 'query', schema: dataRef('TaskStatus') },
           { name: 'priority', in: 'query', schema: dataRef('TaskPriority') },
           { name: 'assigneeId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'labelId', in: 'query', schema: { type: 'string', format: 'uuid' } },
           { name: 'search', in: 'query', schema: { type: 'string' } },
           { name: 'sort', in: 'query', schema: { type: 'string' } },
           { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
@@ -568,6 +571,208 @@ export const openapiDocument = {
         parameters: [idParam('taskId')],
         responses: {
           '204': { description: 'Soft-deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/tasks/{taskId}/comments': {
+      get: {
+        tags: ['Comments'],
+        summary: 'List comments on a task',
+        description:
+          'Returns live comments only; soft-deleted comments are omitted. ' +
+          'Any organization member (including GUEST) may read.',
+        ...secured,
+        parameters: [
+          idParam('taskId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['createdAt'] } },
+          { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
+        ],
+        responses: {
+          '200': success(paginated('Comment')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Comments'],
+        summary: 'Add a comment to a task',
+        description:
+          'Requires `comment:create` (MEMBER and above). The comment records its ' +
+          'author and is audited as `comment.created` in the same transaction.',
+        ...secured,
+        parameters: [idParam('taskId'), idempotencyHeader],
+        requestBody: jsonBody('CreateCommentRequest'),
+        responses: {
+          '201': success(dataRef('Comment')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/comments/{commentId}': {
+      patch: {
+        tags: ['Comments'],
+        summary: 'Edit a comment',
+        description:
+          'Authors may edit their own comments; OWNER and ADMIN may moderate any ' +
+          'comment. Audited as `comment.updated`.',
+        ...secured,
+        parameters: [idParam('commentId')],
+        requestBody: jsonBody('UpdateCommentRequest'),
+        responses: {
+          '200': success(dataRef('Comment')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      delete: {
+        tags: ['Comments'],
+        summary: 'Soft-delete a comment',
+        description:
+          'Authors may delete their own comments; OWNER and ADMIN may moderate any ' +
+          'comment. Sets `deletedAt` and audits `comment.deleted`; the row is kept.',
+        ...secured,
+        parameters: [idParam('commentId')],
+        responses: {
+          '204': { description: 'Soft-deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/labels': {
+      get: {
+        tags: ['Labels'],
+        summary: 'List labels in an organization',
+        description:
+          'Lists live labels only. Soft-deleted labels are omitted and their names ' +
+          'are released for reuse.',
+        ...secured,
+        parameters: [
+          idParam('orgId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          { name: 'search', in: 'query', schema: { type: 'string', maxLength: 50 } },
+          {
+            name: 'sort',
+            in: 'query',
+            schema: { type: 'string', enum: ['createdAt', 'updatedAt', 'name', 'color'] },
+          },
+          { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
+        ],
+        responses: {
+          '200': success(paginated('Label')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Labels'],
+        summary: 'Create a label in an organization',
+        description:
+          'Requires `label:create` (MANAGER and above). Names are unique per ' +
+          'organization, case-insensitively, among live labels; a duplicate returns ' +
+          '409. Audited as `label.created`.',
+        ...secured,
+        parameters: [idParam('orgId'), idempotencyHeader],
+        requestBody: jsonBody('CreateLabelRequest'),
+        responses: {
+          '201': success(dataRef('Label')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/labels/{labelId}': {
+      patch: {
+        tags: ['Labels'],
+        summary: 'Rename or recolor a label',
+        description:
+          'Requires `label:update` (MANAGER and above). Renaming to another live ' +
+          "label's name, case-insensitively, returns 409. Audited as `label.updated`.",
+        ...secured,
+        parameters: [idParam('labelId')],
+        requestBody: jsonBody('UpdateLabelRequest'),
+        responses: {
+          '200': success(dataRef('Label')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+      delete: {
+        tags: ['Labels'],
+        summary: 'Soft-delete a label',
+        description:
+          'Requires `label:delete` (ADMIN and above). The label is hidden from ' +
+          'listings and task responses, its links stop mattering, and its name may ' +
+          'be reused. Audited as `label.deleted`.',
+        ...secured,
+        parameters: [idParam('labelId')],
+        responses: {
+          '204': { description: 'Soft-deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/tasks/{taskId}/labels/{labelId}': {
+      post: {
+        tags: ['Labels'],
+        summary: 'Attach a label to a task',
+        description:
+          'Requires `label:assign` (MEMBER and above). Idempotent: repeating the ' +
+          'call keeps a single link and writes `task.label_added` only when the ' +
+          'link is new. The label must belong to the task organization; otherwise ' +
+          'the response is 404.',
+        ...secured,
+        parameters: [idParam('taskId'), idParam('labelId')],
+        responses: {
+          '200': success({
+            type: 'object',
+            properties: {
+              taskId: { type: 'string', format: 'uuid' },
+              labelId: { type: 'string', format: 'uuid' },
+            },
+          }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      delete: {
+        tags: ['Labels'],
+        summary: 'Detach a label from a task',
+        description:
+          'Requires `label:assign` (MEMBER and above). Idempotent: detaching a ' +
+          'link that does not exist succeeds without writing an audit row. ' +
+          'Writes `task.label_removed` only when a link was removed.',
+        ...secured,
+        parameters: [idParam('taskId'), idParam('labelId')],
+        responses: {
+          '200': success({
+            type: 'object',
+            properties: {
+              taskId: { type: 'string', format: 'uuid' },
+              labelId: { type: 'string', format: 'uuid' },
+            },
+          }),
           '401': { $ref: '#/components/responses/Unauthorized' },
           '403': { $ref: '#/components/responses/Forbidden' },
           '404': { $ref: '#/components/responses/NotFound' },
@@ -752,7 +957,16 @@ export const openapiDocument = {
       },
       Task: {
         type: 'object',
-        required: ['id', 'projectId', 'title', 'status', 'priority', 'version'],
+        required: [
+          'id',
+          'projectId',
+          'title',
+          'status',
+          'priority',
+          'version',
+          'labels',
+          'commentCount',
+        ],
         properties: {
           id: { type: 'string', format: 'uuid' },
           projectId: { type: 'string', format: 'uuid' },
@@ -766,7 +980,59 @@ export const openapiDocument = {
           estimatedHours: { type: ['number', 'null'] },
           actualHours: { type: ['number', 'null'] },
           version: { type: 'integer', minimum: 1 },
+          labels: {
+            type: 'array',
+            description: 'Live labels attached to the task.',
+            items: {
+              type: 'object',
+              required: ['id', 'name', 'color'],
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                name: { type: 'string' },
+                color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+              },
+            },
+          },
+          commentCount: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Live comments only (soft-deleted comments are excluded).',
+          },
           deletedAt: { type: ['string', 'null'], format: 'date-time' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Comment: {
+        type: 'object',
+        required: ['id', 'taskId', 'authorId', 'content', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          taskId: { type: 'string', format: 'uuid' },
+          authorId: { type: 'string', format: 'uuid' },
+          content: { type: 'string' },
+          author: {
+            type: 'object',
+            description: 'Embedded author summary; never exposes credentials.',
+            required: ['id', 'name', 'email'],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              name: { type: 'string' },
+              email: { type: 'string', format: 'email' },
+            },
+          },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Label: {
+        type: 'object',
+        required: ['id', 'organizationId', 'name', 'color', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          name: { type: 'string', minLength: 1, maxLength: 50 },
+          color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
           createdAt: { type: 'string', format: 'date-time' },
           updatedAt: { type: 'string', format: 'date-time' },
         },
@@ -778,7 +1044,7 @@ export const openapiDocument = {
           id: { type: 'string', format: 'uuid' },
           organizationId: { type: 'string', format: 'uuid' },
           actorId: { type: 'string', format: 'uuid' },
-          entityType: { type: 'string', enum: ['task', 'project', 'membership'] },
+          entityType: { type: 'string', enum: ['task', 'project', 'membership', 'comment', 'label'] },
           entityId: { type: 'string', format: 'uuid' },
           action: { type: 'string' },
           metadata: { type: 'object', additionalProperties: true },
@@ -914,6 +1180,49 @@ export const openapiDocument = {
           estimatedHours: { type: ['number', 'null'] },
           actualHours: { type: ['number', 'null'] },
           version: { type: 'integer', minimum: 1 },
+        },
+      },
+      CreateCommentRequest: {
+        type: 'object',
+        required: ['content'],
+        additionalProperties: false,
+        properties: {
+          content: { type: 'string', minLength: 1, maxLength: 5000 },
+        },
+      },
+      UpdateCommentRequest: {
+        type: 'object',
+        required: ['content'],
+        additionalProperties: false,
+        properties: {
+          content: { type: 'string', minLength: 1, maxLength: 5000 },
+        },
+      },
+      CreateLabelRequest: {
+        type: 'object',
+        required: ['name'],
+        additionalProperties: false,
+        properties: {
+          name: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 50,
+            description: 'Unique per organization, case-insensitively, among live labels.',
+          },
+          color: {
+            type: 'string',
+            pattern: '^#[0-9a-fA-F]{6}$',
+            default: '#64748b',
+          },
+        },
+      },
+      UpdateLabelRequest: {
+        type: 'object',
+        additionalProperties: false,
+        description: 'At least one of `name` or `color` must be provided.',
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 50 },
+          color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
         },
       },
       Health: {
