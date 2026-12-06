@@ -22,6 +22,7 @@ describe('cross-tenant isolation', () => {
   let orgA: string;
   let projectA: string;
   let taskA: string;
+  let commentA: string;
   let orgB: string;
 
   beforeAll(async () => {
@@ -31,6 +32,12 @@ describe('cross-tenant isolation', () => {
     orgA = await createOrganization(alice.token, `Org A ${Date.now()}`);
     projectA = await createProject(alice.token, orgA, 'Project A');
     taskA = await createTask(alice.token, projectA, 'Task A');
+    const comment = await request(app)
+      .post(`/api/v1/tasks/${taskA}/comments`)
+      .set('authorization', `Bearer ${alice.token}`)
+      .send({ content: 'Tenant A comment' });
+    expect(comment.status).toBe(201);
+    commentA = comment.body.data.id as string;
     orgB = await createOrganization(bob.token, `Org B ${Date.now()}`);
   });
 
@@ -91,6 +98,22 @@ describe('cross-tenant isolation', () => {
     }
   });
 
+  it('denies all comment routes to a non-member with 404', async () => {
+    const cases: Array<[string, string, unknown?]> = [
+      ['get', `/api/v1/tasks/${taskA}/comments`],
+      ['post', `/api/v1/tasks/${taskA}/comments`, { content: 'intruder comment' }],
+      ['patch', `/api/v1/comments/${commentA}`, { content: 'stolen' }],
+      ['delete', `/api/v1/comments/${commentA}`],
+    ];
+
+    for (const [method, path, body] of cases) {
+      const req = (request(app) as any)[method](path);
+      const res = await asBob(body ? req.send(body) : req);
+      expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
+      expect(res.body.success).toBe(false);
+    }
+  });
+
   it('denies the activity log of another tenant with 404', async () => {
     const res = await asBob(request(app).get(`/api/v1/organizations/${orgA}/activity`));
     expect(res.status).toBe(404);
@@ -126,5 +149,11 @@ describe('cross-tenant isolation', () => {
       .get(`/api/v1/organizations/${unknown}`)
       .set('authorization', `Bearer ${alice.token}`);
     expect(org.status).toBe(404);
+
+    const comment = await request(app)
+      .patch(`/api/v1/comments/${unknown}`)
+      .set('authorization', `Bearer ${alice.token}`)
+      .send({ content: 'nope' });
+    expect(comment.status).toBe(404);
   });
 });

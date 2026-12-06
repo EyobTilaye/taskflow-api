@@ -97,12 +97,19 @@ describe('role matrix', () => {
   });
 
   it('guest can read but cannot write anything', async () => {
+    const ownerComment = await bearer(owner, 'post', `/api/v1/tasks/${task}/comments`).send({
+      content: 'Owner comment',
+    });
+    expect(ownerComment.status).toBe(201);
+    const ownerCommentId = ownerComment.body.data.id as string;
+
     const reads = [
       await bearer(guest, 'get', `/api/v1/organizations/${org}`),
       await bearer(guest, 'get', `/api/v1/organizations/${org}/members`),
       await bearer(guest, 'get', `/api/v1/projects/${project}`),
       await bearer(guest, 'get', `/api/v1/tasks/${task}`),
       await bearer(guest, 'get', `/api/v1/projects/${project}/tasks`),
+      await bearer(guest, 'get', `/api/v1/tasks/${task}/comments`),
       await bearer(guest, 'get', `/api/v1/organizations/${org}/activity`),
     ];
     for (const res of reads) {
@@ -115,6 +122,9 @@ describe('role matrix', () => {
       await bearer(guest, 'post', `/api/v1/projects/${project}/tasks`).send({ title: 'Nope' }),
       await bearer(guest, 'patch', `/api/v1/tasks/${task}`).send({ title: 'Nope', version: 1 }),
       await bearer(guest, 'delete', `/api/v1/tasks/${task}`),
+      await bearer(guest, 'post', `/api/v1/tasks/${task}/comments`).send({ content: 'Nope' }),
+      await bearer(guest, 'patch', `/api/v1/comments/${ownerCommentId}`).send({ content: 'Nope' }),
+      await bearer(guest, 'delete', `/api/v1/comments/${ownerCommentId}`),
       await bearer(guest, 'post', `/api/v1/organizations/${org}/members`).send({
         email: 'x@example.com',
         role: 'GUEST',
@@ -153,6 +163,33 @@ describe('role matrix', () => {
     // member's own task can be deleted by nobody but higher roles; member lacks task:delete
     const removedOwn = await bearer(member, 'delete', `/api/v1/tasks/${memberIdTask}`);
     expect(removedOwn.status).toBe(403);
+  });
+
+  it('member can comment and edit or delete their own, but not another member’s', async () => {
+    const commentTask = await createTask(member.token, project, 'Member Comment Task');
+
+    const created = await bearer(member, 'post', `/api/v1/tasks/${commentTask}/comments`).send({
+      content: 'Mine',
+    });
+    expect(created.status).toBe(201);
+    const commentId = created.body.data.id as string;
+
+    const edited = await bearer(member, 'patch', `/api/v1/comments/${commentId}`).send({
+      content: 'Mine edited',
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.content).toBe('Mine edited');
+
+    const foreignEdit = await bearer(member2, 'patch', `/api/v1/comments/${commentId}`).send({
+      content: 'Not yours',
+    });
+    expect(foreignEdit.status).toBe(403);
+
+    const foreignDelete = await bearer(member2, 'delete', `/api/v1/comments/${commentId}`);
+    expect(foreignDelete.status).toBe(403);
+
+    const ownDelete = await bearer(member, 'delete', `/api/v1/comments/${commentId}`);
+    expect(ownDelete.status).toBe(204);
   });
 
   it('manager can assign and delete tasks', async () => {
