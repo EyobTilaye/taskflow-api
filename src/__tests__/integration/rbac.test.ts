@@ -276,6 +276,24 @@ describe('role matrix', () => {
     expect(remove.status).toBe(403);
   });
 
+  it('project restore uses the central PROJECT_UPDATE permission', async () => {
+    const restorable = await createProject(owner.token, org, 'Restore Project');
+
+    const archived = await bearer(owner, 'post', `/api/v1/projects/${restorable}/archive`);
+    expect(archived.status).toBe(204);
+
+    // MANAGER has project:update, so route and service must agree on restore.
+    const managerRestore = await bearer(manager, 'post', `/api/v1/projects/${restorable}/restore`);
+    expect(managerRestore.status).toBe(200);
+
+    const archivedAgain = await bearer(owner, 'post', `/api/v1/projects/${restorable}/archive`);
+    expect(archivedAgain.status).toBe(204);
+
+    // MEMBER lacks project:update and is denied by both layers.
+    const memberRestore = await bearer(member, 'post', `/api/v1/projects/${restorable}/restore`);
+    expect(memberRestore.status).toBe(403);
+  });
+
   it('owner can archive and permanently delete a project, then delete the org (last)', async () => {
     const archived = await bearer(owner, 'post', `/api/v1/projects/${project}/archive`);
     expect(archived.status).toBe(204);
