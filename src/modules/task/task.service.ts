@@ -1,9 +1,10 @@
-import { MembershipRole, TaskPriority, TaskStatus } from '@prisma/client';
+import { MembershipRole, Task, TaskPriority, TaskStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import * as repository from './task.repository';
 import * as activityRepository from '../activity/activity.repository';
 import * as projectRepository from '../project/project.repository';
 import * as organizationRepository from '../organization/organization.repository';
+import * as labelRepository from '../label/label.repository';
 import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from './task.type';
 import { AuthorizationError, BadRequestError, NotFoundError } from '../../shared/types/errors';
 import { PERMISSIONS, can } from '../../shared/auth/permissions';
@@ -19,9 +20,33 @@ const STATUS_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   [TaskStatus.CANCELLED]: [TaskStatus.TODO],
 };
 
-const toTaskResponse = (task: any): TaskResponse => {
-  const { assignee, creator, project, ...rest } = task;
-  return rest as TaskResponse;
+interface TaskLabelRecord {
+  label: { id: string; name: string; color: string };
+}
+
+interface TaskRecord extends Task {
+  labels?: TaskLabelRecord[];
+  _count?: { comments: number };
+  assignee?: unknown;
+  creator?: unknown;
+  project?: unknown;
+}
+
+const toTaskResponse = (task: TaskRecord): TaskResponse => {
+  const {
+    assignee: _assignee,
+    creator: _creator,
+    project: _project,
+    labels = [],
+    _count,
+    ...rest
+  } = task;
+
+  return {
+    ...rest,
+    labels: labels.map((taskLabel) => taskLabel.label),
+    commentCount: _count?.comments ?? 0,
+  };
 };
 
 const assertStatusTransition = (current: TaskStatus, next: TaskStatus) => {
@@ -146,6 +171,7 @@ export const listTasks = async (
     status: params.status,
     priority: params.priority,
     assigneeId: params.assigneeId,
+    labelId: params.labelId,
     search: params.search,
     sort: params.sort,
     order: params.order,
@@ -224,4 +250,94 @@ export const deleteTask = async (taskId: string, actorId: string): Promise<void>
   });
 
   logger.info(`Task deleted: ${taskId}`, { taskId });
+};
+
+const loadTaskInOrganization = async (taskId: string, organizationId: string) => {
+  const task = await repository.findByIdWithProject(taskId);
+  if (!task || !task.project || task.project.deletedAt) {
+    throw new NotFoundError('Task');
+  }
+  if (task.project.organizationId !== organizationId) {
+    throw new NotFoundError('Task');
+  }
+  return task;
+};
+
+const loadLabelInOrganization = async (labelId: string, organizationId: string) => {
+  const label = await labelRepository.findById(labelId);
+  if (!label || label.organizationId !== organizationId) {
+    throw new NotFoundError('Label');
+  }
+  return label;
+};
+
+/**
+ * Attaching is idempotent: the composite primary key guarantees a single link,
+ * and audit is only written when the link is new. The label must belong to the
+ * task's organization (cross-org labels are indistinguishable from unknown ids).
+ */
+export const attachLabel = async (
+  taskId: string,
+  labelId: string,
+  organizationId: string,
+  actorId: string,
+): Promise<void> => {
+  await loadTaskInOrganization(taskId, organizationId);
+  await loadLabelInOrganization(labelId, organizationId);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.taskLabel.findUnique({
+      where: { taskId_labelId: { taskId, labelId } },
+      select: { taskId: true },
+    });
+
+    await tx.taskLabel.upsert({
+      where: { taskId_labelId: { taskId, labelId } },
+      update: {},
+      create: { taskId, labelId },
+    });
+
+    if (!existing) {
+      await activityRepository.record(tx, {
+        organizationId,
+        actorId,
+        entityType: 'task',
+        entityId: taskId,
+        action: 'task.label_added',
+        metadata: { labelId },
+      });
+    }
+  });
+
+  logger.info(`Label attached: ${labelId}`, { taskId, labelId, actorId });
+};
+
+/**
+ * Detaching a link that does not exist is a successful no-op, so retries and
+ * concurrent deletes stay safe. Audit is written only when a row was removed.
+ */
+export const detachLabel = async (
+  taskId: string,
+  labelId: string,
+  organizationId: string,
+  actorId: string,
+): Promise<void> => {
+  await loadTaskInOrganization(taskId, organizationId);
+  await loadLabelInOrganization(labelId, organizationId);
+
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.taskLabel.deleteMany({ where: { taskId, labelId } });
+    if (result.count === 0) return;
+
+    await activityRepository.record(tx, {
+      organizationId,
+      actorId,
+      entityType: 'task',
+      entityId: taskId,
+      action: 'task.label_removed',
+      metadata: { labelId },
+    });
+  });
+
+  logger.info(`Label detached: ${labelId}`, { taskId, labelId, actorId });
 };

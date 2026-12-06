@@ -28,7 +28,8 @@ export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
 
 export const listTasks = asyncHandler(async (req: Request, res: Response) => {
   const projectId = getParam(req.params.projectId);
-  const { page, limit, status, priority, assigneeId, search, sort, order } = req.query as any;
+  const { page, limit, status, priority, assigneeId, labelId, search, sort, order } =
+    req.query as any;
 
   const result = await taskService.listTasks(projectId, {
     page: page ? parseInt(page, 10) : 1,
@@ -36,6 +37,7 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
     status,
     priority,
     assigneeId,
+    labelId,
     search,
     sort,
     order,
@@ -60,4 +62,20 @@ export const deleteTask = asyncHandler(async (req: Request, res: Response) => {
   const taskId = getParam(req.params.id);
   await taskService.deleteTask(taskId, req.user!.userId);
   sendNoContent(res);
+});
+
+export const attachLabel = asyncHandler(async (req: Request, res: Response) => {
+  const taskId = getParam(req.params.id);
+  const labelId = getParam(req.params.labelId);
+
+  await taskService.attachLabel(taskId, labelId, req.organizationId!, req.user!.userId);
+  sendSuccess(res, { taskId, labelId }, 'Label attached successfully');
+});
+
+export const detachLabel = asyncHandler(async (req: Request, res: Response) => {
+  const taskId = getParam(req.params.id);
+  const labelId = getParam(req.params.labelId);
+
+  await taskService.detachLabel(taskId, labelId, req.organizationId!, req.user!.userId);
+  sendSuccess(res, { taskId, labelId }, 'Label detached successfully');
 });

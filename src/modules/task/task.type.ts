@@ -47,6 +47,7 @@ export interface TaskListParams {
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string;
+  labelId?: string;
   search?: string;
   sort?: string;
   order?: 'asc' | 'desc';
@@ -67,4 +68,6 @@ export interface TaskResponse {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  labels: { id: string; name: string; color: string }[];
+  commentCount: number;
 }

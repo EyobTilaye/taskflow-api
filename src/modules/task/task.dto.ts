@@ -42,6 +42,7 @@ export const taskListSchema = z.object({
   status: z.nativeEnum(TaskStatus).optional(),
   priority: z.nativeEnum(TaskPriority).optional(),
   assigneeId: z.string().uuid().optional(),
+  labelId: z.string().uuid().optional(),
   search: z.string().optional(),
   sort: taskSortField,
   order: sortOrder,
