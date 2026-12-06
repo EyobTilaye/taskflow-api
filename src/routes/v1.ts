@@ -8,6 +8,7 @@ import {
 } from '../modules/project/project.routes';
 import { projectTaskRoutes, taskRoutes } from '../modules/task/task.routes';
 import { taskCommentRoutes, commentRoutes } from '../modules/comment/comment.routes';
+import { organizationLabelRoutes, labelRoutes } from '../modules/label/label.routes';
 import { activityRoutes } from '../modules/activity/activity.routes';
 import { openapiDocument } from '../docs/openapi';
 import { writeRateLimiter } from '../shared/middleware/rateLimit';
@@ -37,6 +38,7 @@ v1.use('/users', userRoutes);
 // Organization-scoped collections stay nested under their parent resource.
 v1.use('/organizations', organizationRoutes);
 v1.use('/organizations', organizationProjectRoutes);
+v1.use('/organizations', organizationLabelRoutes);
 v1.use('/organizations', activityRoutes);
 
 // Project-scoped collections and flat item routes.
@@ -45,5 +47,6 @@ v1.use('/projects', projectTaskRoutes);
 v1.use('/tasks', taskRoutes);
 v1.use('/tasks', taskCommentRoutes);
 v1.use('/comments', commentRoutes);
+v1.use('/labels', labelRoutes);
 
 export { v1 };
