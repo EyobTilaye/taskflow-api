@@ -261,6 +261,7 @@ model ActivityLog {
   entityId       String
   action         String   // "task.status_changed", "task.assigned", ...
   metadata       Json     @default("{}")
+  requestId      String?  // HTTP request / job correlation id
   createdAt      DateTime @default(now())
 
   // Relationships

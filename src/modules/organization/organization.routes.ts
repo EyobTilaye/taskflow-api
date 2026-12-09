@@ -61,6 +61,7 @@ router.post(
   '/:id/members',
   requireOrgMembership('id'),
   requirePermission(PERMISSIONS.MEMBER_INVITE),
+  idempotency(),
   validate(inviteMemberSchema),
   organizationController.inviteMember,
 );

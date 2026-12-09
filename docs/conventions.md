@@ -39,3 +39,25 @@ session (see `AGENTS.md`).
 ## Generated files
 
 - Do not hand-edit `docs/openapi.json`. Run `npm run openapi:generate`.
+
+## Logging & correlation
+
+- Logs are JSON to stdout in production and human-readable in development. Each
+  HTTP request produces exactly one access-log line with `method`, `path`,
+  `status`, `durationMs`, `ip`, `requestId`, and (when resolved) `userId` and
+  `organizationId`. Tests do not emit access logs.
+- Log levels are controlled by `LOG_LEVEL`; production defaults to `info` and
+  other environments default to `debug`.
+- Correlation data lives in `AsyncLocalStorage` (`src/shared/observability/`):
+  `requestId` is set by the request-id middleware, `userId` by auth, and
+  `organizationId` by the tenant middleware. Business services log without
+  passing request data explicitly.
+- Always log identifiers as metadata fields, not interpolated into the message
+  string, so entries stay queryable.
+- Never log secrets. The logger redacts `password`, `token`, `authorization`,
+  `tokenHash`, `refreshToken`, and `accessToken` case-insensitively, including
+  nested metadata. Do not log request bodies or headers wholesale.
+- `AsyncLocalStorage` is per-process. A worker queue payload must carry
+  `getContext()` and restore it with `runWithContext`, adding `jobId` and
+  `attempt`; if no request context exists, use `job:${job.id}` as the
+  `requestId` fallback.
