@@ -1,5 +1,6 @@
 import { Prisma, ActivityLog } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { getContext } from '../../shared/observability/context';
 import { RecordActivityInput } from './activity.types';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
@@ -20,6 +21,7 @@ export const record = async (db: DbClient, input: RecordActivityInput): Promise<
       entityId: input.entityId,
       action: input.action,
       metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+      requestId: getContext()?.requestId ?? null,
     },
   });
 };

@@ -30,6 +30,17 @@ const intFromEnv = (name: string, fallback: number): number => {
 };
 
 /**
+ * Express treats a string `trust proxy` value as a CIDR/IP list, so a numeric
+ * value must become a number to mean "number of proxy hops". Anything else
+ * (for example `loopback, 10.0.0.0/8`) is passed through as a list.
+ */
+const trustProxyFromEnv = (raw: string | undefined, fallback: number): number | string => {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = raw.trim();
+  return /^\d+$/.test(value) ? Number(value) : value;
+};
+
+/**
  * Rate limits are relaxed under `NODE_ENV=test` so integration suites that
  * create many accounts do not trip production-style limits. An explicit env
  * var always wins, which lets the rate-limit suite set a tiny limit before
@@ -46,6 +57,7 @@ export const config = {
   env: nodeEnv,
   port: parseInt(process.env.PORT || '3000', 10),
   apiVersion: process.env.API_VERSION || 'v1',
+  logLevel: process.env.LOG_LEVEL || (nodeEnv === 'production' ? 'info' : 'debug'),
 
   database: {
     url: process.env.DATABASE_URL!,
@@ -61,6 +73,7 @@ export const config = {
   security: {
     bcryptRounds: parseInt(process.env.BCRYPT_SALT_ROUNDS || '12', 10),
     corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    trustProxy: trustProxyFromEnv(process.env.TRUST_PROXY, 1),
   },
   auth: {
     // Enforced in auth.service#validateCredentials. Default off because this

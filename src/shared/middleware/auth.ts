@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../../modules/auth/auth.service';
 import { AuthenticationError } from '../types/errors';
 import { logger } from '../utils/logger/logger';
+import { patchContext } from '../observability/context';
 
 const extractToken = (req: Request): string | null => {
   const authHeader = req.headers.authorization;
@@ -36,9 +37,10 @@ export const authenticate = async (req: Request, _res: Response, next: NextFunct
       throw new AuthenticationError(result.error || 'Invalid token');
     }
 
-    // Attach user to request
+    // Attach user to request and the correlation context.
     req.user = result.payload;
-    
+    patchContext({ userId: result.payload.userId });
+
     logger.debug('User authenticated', {
       userId: result.payload.userId,
       email: result.payload.email,
@@ -61,6 +63,7 @@ export const optionalAuthenticate = async (req: Request, _res: Response, next: N
       const result = verifyToken(token, 'access');
       if (result.valid && result.payload) {
         req.user = result.payload;
+        patchContext({ userId: result.payload.userId });
       }
     }
     next();

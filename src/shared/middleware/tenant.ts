@@ -6,6 +6,7 @@ import * as commentRepository from '../../modules/comment/comment.repository';
 import * as labelRepository from '../../modules/label/label.repository';
 import { AuthorizationError, NotFoundError } from '../types/errors';
 import { Permission, can } from '../auth/permissions';
+import { patchContext } from '../observability/context';
 
 /**
  * Tenant isolation middleware.
@@ -60,6 +61,7 @@ const checkMembership = async (
     role: membership.role,
   };
   req.organizationId = organizationId;
+  patchContext({ organizationId });
 };
 
 /**

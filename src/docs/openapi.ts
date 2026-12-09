@@ -1048,6 +1048,7 @@ export const openapiDocument = {
           entityId: { type: 'string', format: 'uuid' },
           action: { type: 'string' },
           metadata: { type: 'object', additionalProperties: true },
+          requestId: { type: ['string', 'null'] },
           createdAt: { type: 'string', format: 'date-time' },
         },
       },

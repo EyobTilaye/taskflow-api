@@ -131,5 +131,5 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
   (TOCTOU window).
 - Rate limiting is in-memory (single-instance); Redis is Phase 3.
 - No cache / queue / workers yet (Phase 3). Idempotency replay is persisted
-  after the response is sent.
+  before the response is flushed.
 - Docs (`system-design.md`, `database-design.md`, `openapi.json`) can drift.
