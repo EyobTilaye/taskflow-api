@@ -9,18 +9,22 @@
 ## Setup
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis
 cp .env.example .env
 npm install
 npx prisma migrate deploy
 npm run dev
 ```
 
-- With the Docker `postgres` service, set
-  `DATABASE_URL=postgresql://postgres:postgres@postgres:5432/taskflow`.
-- With a local PostgreSQL, use host `localhost` instead of `postgres`.
+- Docker Compose runs only Postgres and Redis. The API runs on the host under
+  `npm run dev`.
+- The Compose Postgres service is published on host port **55432** because a
+  system PostgreSQL commonly owns `127.0.0.1:5432`. Use
+  `DATABASE_URL=postgresql://postgres:postgres@localhost:55432/taskflow`.
+- Inside Compose the service is still `postgres:5432`; the `postgres` hostname
+  only resolves between containers.
 - The app listens on `PORT` (`.env.example` sets `4000`; the code default is
-  `3000`). Docker Compose maps `4000:4000`.
+  `3000`).
 
 ## Environment variables
 
@@ -57,7 +61,7 @@ Create and migrate it once:
 ```bash
 # Using the Docker postgres service
 docker compose exec postgres createdb -U postgres taskflow_test
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/taskflow_test \
+DATABASE_URL=postgresql://postgres:postgres@localhost:55432/taskflow_test \
   npx prisma migrate deploy
 ```
 

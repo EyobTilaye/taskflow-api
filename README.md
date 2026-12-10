@@ -11,15 +11,16 @@ Node.js 22 · TypeScript · Express 5 · Prisma 7 (pg driver adapter) · Postgre
 ## Quickstart
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis
 cp .env.example .env          # then set the JWT secrets
 npm install
 npx prisma migrate deploy
 npm run dev                   # http://localhost:4000
 ```
 
-Using the Docker `postgres` service, `DATABASE_URL` should point at host
-`postgres`; for a local install use `localhost`. See
+Docker Compose runs Postgres on host port `55432` (port 5432 is often taken by
+a system PostgreSQL) and Redis on `6379`. The API itself runs on the host, so
+`DATABASE_URL` uses `localhost:55432`. See
 [docs/local-development.md](docs/local-development.md) for details.
 
 ## Scripts

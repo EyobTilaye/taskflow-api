@@ -1,5 +1,3 @@
-
-
 services:
   postgres:
     image: postgres:17-alpine
@@ -11,11 +9,19 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: taskflow
 
+    # Host port 55432 because a system PostgreSQL already owns 127.0.0.1:5432
+    # on this machine. Inside the container the port stays 5432.
     ports:
-      - "5432:5432"
+      - "55432:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d taskflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -30,26 +36,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  app:
-    build: .
-    container_name: taskflow-api
-
-    ports:
-      - "4000:4000"
-
-    env_file:
-      - .env
-
-    depends_on:
-      - postgres
-      - redis
-
-    volumes:
-      - .:/usr/src/app
-      - /usr/src/app/node_modules
-
-    command: npm run dev
 
 volumes:
   postgres_data:
