@@ -1,4 +1,5 @@
 import { invalidateMembership, invalidateOrganizationMemberships } from './membership.cache';
+import { enqueueInviteEmail } from '../../jobs/email.job';
 import * as repository from "./organization.repository";
 import { OrganizationResponse,UpdateOrganizationInput,createOrganizationInput, InviteMemberInput, MembershipResponse} from "./organization.type";
 import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } from "../../shared/types/errors";
@@ -147,6 +148,14 @@ export const inviteMember = async (
     invitedBy: inviterId
   });
   await invalidateMembership(user.id, organizationId);
+
+  // Best-effort: enqueueInviteEmail swallows queue failures so a Redis outage
+  // never turns a successful invite into an error.
+  await enqueueInviteEmail({
+    to: user.email,
+    organizationName: organization.name,
+    role: membership.role,
+  });
 
   logger.info(`User ${user.email} invited to organization ${organization.name} by ${inviterId}`);
   return membership;
