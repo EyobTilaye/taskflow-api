@@ -1,3 +1,4 @@
+import { invalidateMembership, invalidateOrganizationMemberships } from './membership.cache';
 import * as repository from "./organization.repository";
 import { OrganizationResponse,UpdateOrganizationInput,createOrganizationInput, InviteMemberInput, MembershipResponse} from "./organization.type";
 import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } from "../../shared/types/errors";
@@ -35,6 +36,7 @@ export const createOrganization = async(userId: string, data: createOrganization
 
   //add owner using the userId and membershipRole - owner
   await repository.addMember({organizationId: organization.id,userId,role: "OWNER"});
+  await invalidateMembership(userId, organization.id);
 
 
   logger.info(`Organization create: ${organization.name}`,{
@@ -98,6 +100,7 @@ export const deleteOrganization = async (id: string, userId: string): Promise<vo
   }
 
   await repository.update(id, { deletedAt: new Date() });
+  await invalidateOrganizationMemberships(id);
   logger.info(`Organization deleted: ${organization.name} by user ${userId}`);
 };
 
@@ -143,6 +146,7 @@ export const inviteMember = async (
     role: data.role || 'MEMBER',
     invitedBy: inviterId
   });
+  await invalidateMembership(user.id, organizationId);
 
   logger.info(`User ${user.email} invited to organization ${organization.name} by ${inviterId}`);
   return membership;
@@ -195,6 +199,7 @@ export const updateMemberRole = async (
   }
 
   const updated = await repository.updateMemberRole(userId, organizationId, roleEnum);
+  await invalidateMembership(userId, organizationId);
   logger.info(`Role updated for user ${userId} in organization ${organizationId} to ${role}`);
   return updated;
 };
@@ -234,6 +239,7 @@ export const removeMember = async (
   }
 
   await repository.removeMember(userId, organizationId);
+  await invalidateMembership(userId, organizationId);
   logger.info(`User ${userId} removed from organization ${organizationId} by ${adminId}`);
 };
 

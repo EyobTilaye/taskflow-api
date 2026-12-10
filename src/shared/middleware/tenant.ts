@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import * as orgRepository from '../../modules/organization/organization.repository';
+import { getMembership } from '../../modules/organization/membership.cache';
 import * as projectRepository from '../../modules/project/project.repository';
 import * as taskRepository from '../../modules/task/task.repository';
 import * as commentRepository from '../../modules/comment/comment.repository';
@@ -45,7 +46,7 @@ const checkMembership = async (
     throw new NotFoundError(notFoundResource);
   }
 
-  const membership = await orgRepository.getUserRole(userId, organizationId);
+  const membership = await getMembership(userId, organizationId);
   if (!membership) {
     // Foreign and missing resources are intentionally indistinguishable: a
     // non-member gets the same 404 as an unknown id, so the API never confirms
