@@ -31,3 +31,13 @@ if (process.env.TEST_DATABASE_URL) {
 } else {
   throw new Error('DATABASE_URL is not set; cannot derive the test database URL');
 }
+
+// Redis/queues are opt-in for tests: CI sets REDIS_URL; a laptop without
+// Redis runs the API tests with cache/queue code disabled.
+if (process.env.REDIS_URL) {
+  process.env.REDIS_ENABLED ??= 'true';
+  process.env.QUEUE_ENABLED ??= 'true';
+} else {
+  process.env.REDIS_ENABLED ??= 'false';
+  process.env.QUEUE_ENABLED ??= 'false';
+}
