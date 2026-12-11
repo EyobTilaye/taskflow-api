@@ -120,6 +120,7 @@ model Organization {
   projects      Project[]
   activityLogs  ActivityLog[]
   labels        Label[]
+  webhookEndpoints WebhookEndpoint[]
 
   @@index([slug])
   @@map("organizations")
@@ -251,6 +252,44 @@ model TaskLabel {
   @@id([taskId, labelId])
   @@index([labelId])
   @@map("task_labels")
+}
+
+model WebhookEndpoint {
+  id             String    @id @default(uuid())
+  organizationId String
+  url            String
+  secret         String
+  events         String[]  @default(["task.done"])
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries     WebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id             String    @id @default(uuid())
+  endpointId     String
+  event          String
+  payload        Json
+  status         String    @default("PENDING")
+  responseStatus Int?
+  responseBody   String?
+  attempts       Int       @default(0)
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  deliveredAt    DateTime?
+
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@index([status])
+  @@map("webhook_deliveries")
 }
 
 model ActivityLog {
