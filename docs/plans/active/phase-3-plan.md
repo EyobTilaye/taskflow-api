@@ -1879,24 +1879,24 @@ Commit: docs(ops): document Redis, workers, webhooks, and metrics
 
 ## Definition of done for Phase 3
 
-- [ ] `docker compose up -d postgres redis` starts both services; CI has a
+- [x] `docker compose up -d postgres redis` starts both services; CI has a
       Redis service.
-- [ ] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass.
-- [ ] `GET /health/ready` reports database + Redis; returns `503` when either
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass.
+- [x] `GET /health/ready` reports database + Redis; returns `503` when either
       is down (Redis only when enabled).
-- [ ] Membership cache: hit path, invalidation on invite/role change/remove/org
+- [x] Membership cache: hit path, invalidation on invite/role change/remove/org
       delete, no negative caching, Postgres fallback on Redis failure.
-- [ ] Invite email is enqueued and consumed by `npm run worker`; console
+- [x] Invite email is enqueued and consumed by `npm run worker`; console
       transport logs the message; retries/backoff configured.
-- [ ] Webhook endpoints: CRUD, one-time secrets, secret rotation, RBAC,
+- [x] Webhook endpoints: CRUD, one-time secrets, secret rotation, RBAC,
       cross-tenant `404`, audit rows.
-- [ ] `task.done` transition enqueues a signed webhook; deliveries are logged
+- [x] `task.done` transition enqueues a signed webhook; deliveries are logged
       with status/attempts; failed deliveries retry.
-- [ ] Project metrics are cached and recalculated by a worker; the endpoint
+- [x] Project metrics are cached and recalculated by a worker; the endpoint
       returns the same shape as the synchronous stats.
-- [ ] `docs/operations.md` documents local run, env vars, queues, signatures,
+- [x] `docs/operations.md` documents local run, env vars, queues, signatures,
       and troubleshooting.
-- [ ] OpenAPI contract and `docs/system-design.md` updated.
+- [x] OpenAPI contract and `docs/system-design.md` updated.
 - [ ] Merged to `main` through a PR with green CI.
 
 ## Default decisions

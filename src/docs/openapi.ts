@@ -82,6 +82,7 @@ export const openapiDocument = {
     { name: 'Tasks' },
     { name: 'Comments' },
     { name: 'Labels' },
+    { name: 'Webhooks' },
     { name: 'Activity' },
     { name: 'Docs' },
   ],
@@ -779,6 +780,125 @@ export const openapiDocument = {
         },
       },
     },
+    '/organizations/{orgId}/webhooks': {
+      get: {
+        tags: ['Webhooks'],
+        summary: 'List webhook endpoints',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). Lists live endpoints only; ' +
+          'soft-deleted endpoints are omitted and secrets are never returned.',
+        ...secured,
+        parameters: [
+          idParam('orgId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+        ],
+        responses: {
+          '200': success(paginated('WebhookEndpoint')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      post: {
+        tags: ['Webhooks'],
+        summary: 'Create a webhook endpoint',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). The generated secret is ' +
+          'returned exactly once in this response; store it server-side. Audited as ' +
+          '`webhook.created`.',
+        ...secured,
+        parameters: [idParam('orgId'), idempotencyHeader],
+        requestBody: jsonBody('CreateWebhook'),
+        responses: {
+          '201': success(dataRef('WebhookEndpoint')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+          '409': { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/organizations/{orgId}/webhooks/{webhookId}': {
+      patch: {
+        tags: ['Webhooks'],
+        summary: 'Update a webhook endpoint',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). Partial update of `url`, ' +
+          '`events`, and/or `active`; at least one field is required. Secrets are ' +
+          'not returned. Audited as `webhook.updated`.',
+        ...secured,
+        parameters: [idParam('orgId'), idParam('webhookId')],
+        requestBody: jsonBody('UpdateWebhook'),
+        responses: {
+          '200': success(dataRef('WebhookEndpoint')),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+      delete: {
+        tags: ['Webhooks'],
+        summary: 'Soft-delete a webhook endpoint',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). The endpoint stops receiving ' +
+          'events and disappears from listings. Audited as `webhook.deleted`.',
+        ...secured,
+        parameters: [idParam('orgId'), idParam('webhookId')],
+        responses: {
+          '204': { description: 'Soft-deleted' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/webhooks/{webhookId}/rotate-secret': {
+      post: {
+        tags: ['Webhooks'],
+        summary: 'Rotate a webhook signing secret',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). Returns the new secret once; ' +
+          'the previous secret stops verifying immediately. Audited as ' +
+          '`webhook.secret_rotated`.',
+        ...secured,
+        parameters: [idParam('orgId'), idParam('webhookId')],
+        responses: {
+          '200': success({
+            type: 'object',
+            required: ['id', 'secret'],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              secret: { type: 'string' },
+            },
+          }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/projects/{projectId}/metrics': {
+      get: {
+        tags: ['Projects'],
+        summary: 'Read project progress metrics',
+        description:
+          'Counts live tasks by status. Served from Redis when warm ' +
+          '(`REDIS_PROJECT_METRICS_TTL_SECONDS`, default 300s) and recomputed ' +
+          'asynchronously after task create/update/delete; a cache miss recomputes ' +
+          'synchronously. `completionRate` is DONE / total (0 when there are no ' +
+          'tasks).',
+        ...secured,
+        parameters: [idParam('projectId')],
+        responses: {
+          '200': success(dataRef('ProjectMetrics')),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1034,6 +1154,97 @@ export const openapiDocument = {
           name: { type: 'string', minLength: 1, maxLength: 50 },
           color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
           createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      WebhookEndpoint: {
+        type: 'object',
+        required: ['id', 'organizationId', 'url', 'events', 'active', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          url: { type: 'string', format: 'uri' },
+          events: {
+            type: 'array',
+            minItems: 1,
+            items: { type: 'string', enum: ['task.done'] },
+          },
+          active: { type: 'boolean' },
+          secret: {
+            type: 'string',
+            description:
+              'Present only in create and rotate-secret responses (64 hex chars). ' +
+              'Listings and updates never include it.',
+          },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      CreateWebhook: {
+        type: 'object',
+        required: ['url'],
+        properties: {
+          url: { type: 'string', format: 'uri' },
+          events: {
+            type: 'array',
+            minItems: 1,
+            default: ['task.done'],
+            items: { type: 'string', enum: ['task.done'] },
+          },
+          active: { type: 'boolean', default: true },
+        },
+      },
+      UpdateWebhook: {
+        type: 'object',
+        minProperties: 1,
+        properties: {
+          url: { type: 'string', format: 'uri' },
+          events: {
+            type: 'array',
+            minItems: 1,
+            items: { type: 'string', enum: ['task.done'] },
+          },
+          active: { type: 'boolean' },
+        },
+      },
+      WebhookDelivery: {
+        type: 'object',
+        description:
+          'One delivery attempt. `task.done` payloads are signed with ' +
+          '`sha256=HMAC_SHA256(secret, "<timestamp>.<body>")`.',
+        required: ['id', 'endpointId', 'event', 'payload', 'status', 'attempts', 'createdAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          endpointId: { type: 'string', format: 'uuid' },
+          event: { type: 'string', enum: ['task.done'] },
+          payload: { type: 'object', additionalProperties: true },
+          status: { type: 'string', enum: ['PENDING', 'SUCCESS', 'FAILED'] },
+          responseStatus: { type: ['integer', 'null'] },
+          responseBody: { type: ['string', 'null'], maxLength: 2000 },
+          attempts: { type: 'integer', minimum: 0 },
+          lastError: { type: ['string', 'null'] },
+          createdAt: { type: 'string', format: 'date-time' },
+          deliveredAt: { type: ['string', 'null'], format: 'date-time' },
+        },
+      },
+      ProjectMetrics: {
+        type: 'object',
+        required: ['projectId', 'total', 'counts', 'completionRate', 'updatedAt'],
+        properties: {
+          projectId: { type: 'string', format: 'uuid' },
+          total: { type: 'integer', minimum: 0 },
+          counts: {
+            type: 'object',
+            required: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'],
+            properties: {
+              TODO: { type: 'integer', minimum: 0 },
+              IN_PROGRESS: { type: 'integer', minimum: 0 },
+              IN_REVIEW: { type: 'integer', minimum: 0 },
+              DONE: { type: 'integer', minimum: 0 },
+              CANCELLED: { type: 'integer', minimum: 0 },
+            },
+          },
+          completionRate: { type: 'number', minimum: 0, maximum: 1 },
           updatedAt: { type: 'string', format: 'date-time' },
         },
       },

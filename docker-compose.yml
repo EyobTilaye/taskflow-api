@@ -37,6 +37,28 @@ services:
       timeout: 5s
       retries: 10
 
+  # Background jobs only. The API never starts BullMQ workers, so `npm run dev`
+  # and this service can be scaled independently. Run it with:
+  #   docker compose up -d postgres redis
+  #   docker compose run --rm worker
+  worker:
+    build: .
+    container_name: taskflow-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Inside the Compose network services are reached by service name, not by
+    # the host ports published above. `environment` wins over `env_file`.
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/taskflow
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: npm run worker
+
 volumes:
   postgres_data:
   redis_data:
