@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { config } from './config/env';
 import { createEmailWorker } from './jobs/email.worker';
+import { createMetricsWorker } from './jobs/metrics.worker';
 import { createWebhookWorker } from './jobs/webhook.worker';
 import { closeQueues } from './lib/queue';
 import { prisma } from './lib/prisma';
@@ -12,7 +13,7 @@ if (!config.queue.enabled) {
   process.exit(0);
 }
 
-const workers: Worker[] = [createEmailWorker(), createWebhookWorker()];
+const workers: Worker[] = [createEmailWorker(), createWebhookWorker(), createMetricsWorker()];
 
 for (const worker of workers) {
   worker.on('completed', (job) => {

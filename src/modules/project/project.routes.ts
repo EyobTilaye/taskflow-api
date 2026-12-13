@@ -48,6 +48,13 @@ projectRoutes.use(authenticate);
 
 projectRoutes.get('/:id', resolveProjectTenant, projectController.getProjectById);
 
+// Read-only progress counters; computed from tasks and cached in Redis.
+projectRoutes.get(
+  '/:id/metrics',
+  resolveProjectTenant,
+  projectController.getProjectMetrics,
+);
+
 projectRoutes.put(
   '/:id',
   resolveProjectTenant,

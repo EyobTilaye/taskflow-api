@@ -85,3 +85,11 @@ export const getProjectStats = asyncHandler(async (req: Request, res: Response) 
   const stats = await projectService.getProjectStats(organizationId, userId);
   sendSuccess(res, stats, 'Project statistics retrieved successfully');
 });
+
+export const getProjectMetrics = asyncHandler(async (req: Request, res: Response) => {
+  const projectId = getParam(req.params.id);
+  const userId = req.user!.userId;
+
+  const metrics = await projectService.getProjectProgressMetrics(projectId, userId);
+  sendSuccess(res, metrics, 'Project metrics retrieved successfully');
+});

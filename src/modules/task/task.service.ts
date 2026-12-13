@@ -8,7 +8,9 @@ import * as labelRepository from '../label/label.repository';
 import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from './task.type';
 import { AuthorizationError, BadRequestError, NotFoundError } from '../../shared/types/errors';
 import { PERMISSIONS, can } from '../../shared/auth/permissions';
+import { enqueueProjectMetrics } from '../../jobs/metrics.job';
 import { enqueueTaskDoneWebhook } from '../../jobs/webhook.job';
+import { invalidateProjectMetrics } from '../project/project.metrics';
 import { logger } from '../../shared/utils/logger/logger';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
@@ -142,6 +144,11 @@ export const createTask = async (
   } as any);
 
   logger.info(`Task created: ${task.title}`, { taskId: task.id, projectId, creatorId });
+
+  // Metrics are a cache: recompute in the background after the row committed.
+  await invalidateProjectMetrics(projectId);
+  await enqueueProjectMetrics(projectId);
+
   return toTaskResponse(task);
 };
 
@@ -239,6 +246,9 @@ export const updateTask = async (
     });
   }
 
+  await invalidateProjectMetrics(task.projectId);
+  await enqueueProjectMetrics(task.projectId);
+
   return toTaskResponse(updated);
 };
 
@@ -264,6 +274,9 @@ export const deleteTask = async (taskId: string, actorId: string): Promise<void>
   });
 
   logger.info(`Task deleted: ${taskId}`, { taskId });
+
+  await invalidateProjectMetrics(task.projectId);
+  await enqueueProjectMetrics(task.projectId);
 };
 
 const loadTaskInOrganization = async (taskId: string, organizationId: string) => {
