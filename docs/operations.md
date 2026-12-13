@@ -25,9 +25,11 @@ npm run dev                           # API on the host
 npm run worker                        # worker on the host, second terminal
 ```
 
-Redis and the queues are opt-in. `REDIS_ENABLED=false` and
-`QUEUE_ENABLED=false` let the API run with no Redis at all: cache reads fall
-back to Postgres and producers skip enqueueing.
+Redis and the queues are enabled by default (`REDIS_ENABLED=true`,
+`QUEUE_ENABLED=true`). `REDIS_ENABLED=false` and `QUEUE_ENABLED=false` let the
+API run with no Redis at all: cache reads fall back to Postgres and producers
+skip enqueueing. Tests keep Redis on only when `REDIS_URL` is set, so a laptop
+without Redis still runs the rest of the suite.
 
 ## Environment variables
 
@@ -105,6 +107,11 @@ Management API (all require `webhook:manage`: OWNER and ADMIN only):
   the transition guard).
 - The secret is returned **once** on create and on rotate. Listings and updates
   never include it.
+- Only public `http(s)` URLs are accepted. Loopback, private, link-local, and
+  metadata hosts (`localhost`, `127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`,
+  `169.254/16`, `[::1]`, `.local`, `.internal`) and non-HTTP schemes are
+  rejected. The worker re-checks the URL before every attempt, but a DNS name
+  can still rebind to a private address.
 - Deliveries are best-effort after commit. The `webhook_deliveries` table is the
   audit trail; there is no transactional outbox yet.
 

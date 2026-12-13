@@ -30,6 +30,8 @@ a system PostgreSQL) and Redis on `6379`. The API itself runs on the host, so
 | `npm run dev` | Start with hot reload (`tsx watch`) |
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run the compiled server |
+| `npm run worker` | Start the BullMQ worker (`tsx src/worker.ts`) |
+| `npm run worker:start` | Run the compiled worker (`node dist/worker.js`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Run the Vitest suite |
 | `npm run lint` | ESLint |

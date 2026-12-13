@@ -50,11 +50,7 @@ export const updateWebhook = asyncHandler(async (req: Request, res: Response) =>
 export const deleteWebhook = asyncHandler(async (req: Request, res: Response) => {
   const webhookId = getParam(req.params.id);
 
-  await webhookService.deleteWebhookEndpoint(
-    webhookId,
-    req.organizationId!,
-    req.user!.userId,
-  );
+  await webhookService.deleteWebhookEndpoint(webhookId, req.organizationId!, req.user!.userId);
   sendNoContent(res);
 });
 
