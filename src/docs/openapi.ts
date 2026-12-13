@@ -423,7 +423,18 @@ export const openapiDocument = {
         parameters: [
           idParam('orgId'),
           { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
-          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          {
+            name: 'entityType',
+            in: 'query',
+            schema: {
+              type: 'string',
+              enum: ['task', 'project', 'membership', 'comment', 'label', 'webhook'],
+            },
+          },
+          { name: 'entityId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'sort', in: 'query', schema: { type: 'string', enum: ['createdAt'] } },
+          { name: 'order', in: 'query', schema: { type: 'string', enum: ['asc', 'desc'] } },
         ],
         responses: {
           '200': success(paginated('ActivityLog')),
@@ -805,8 +816,9 @@ export const openapiDocument = {
         summary: 'Create a webhook endpoint',
         description:
           'Requires `webhook:manage` (OWNER and ADMIN). The generated secret is ' +
-          'returned exactly once in this response; store it server-side. Audited as ' +
-          '`webhook.created`.',
+          'returned exactly once in this response; store it server-side. The URL ' +
+          'must be a public `http(s)` endpoint; loopback, private, link-local, and ' +
+          'non-HTTP destinations are rejected. Audited as `webhook.created`.',
         ...secured,
         parameters: [idParam('orgId'), idempotencyHeader],
         requestBody: jsonBody('CreateWebhook'),
@@ -826,8 +838,9 @@ export const openapiDocument = {
         summary: 'Update a webhook endpoint',
         description:
           'Requires `webhook:manage` (OWNER and ADMIN). Partial update of `url`, ' +
-          '`events`, and/or `active`; at least one field is required. Secrets are ' +
-          'not returned. Audited as `webhook.updated`.',
+          '`events`, and/or `active`; at least one field is required. A new `url` ' +
+          'must be public `http(s)`. Secrets are not returned. Audited as ' +
+          '`webhook.updated`.',
         ...secured,
         parameters: [idParam('orgId'), idParam('webhookId')],
         requestBody: jsonBody('UpdateWebhook'),
@@ -1163,7 +1176,11 @@ export const openapiDocument = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           organizationId: { type: 'string', format: 'uuid' },
-          url: { type: 'string', format: 'uri' },
+          url: {
+            type: 'string',
+            format: 'uri',
+            description: 'Public http(s) destination; private and link-local hosts are rejected.',
+          },
           events: {
             type: 'array',
             minItems: 1,
@@ -1184,7 +1201,11 @@ export const openapiDocument = {
         type: 'object',
         required: ['url'],
         properties: {
-          url: { type: 'string', format: 'uri' },
+          url: {
+            type: 'string',
+            format: 'uri',
+            description: 'Public http(s) destination; private and link-local hosts are rejected.',
+          },
           events: {
             type: 'array',
             minItems: 1,
@@ -1198,33 +1219,17 @@ export const openapiDocument = {
         type: 'object',
         minProperties: 1,
         properties: {
-          url: { type: 'string', format: 'uri' },
+          url: {
+            type: 'string',
+            format: 'uri',
+            description: 'Public http(s) destination; private and link-local hosts are rejected.',
+          },
           events: {
             type: 'array',
             minItems: 1,
             items: { type: 'string', enum: ['task.done'] },
           },
           active: { type: 'boolean' },
-        },
-      },
-      WebhookDelivery: {
-        type: 'object',
-        description:
-          'One delivery attempt. `task.done` payloads are signed with ' +
-          '`sha256=HMAC_SHA256(secret, "<timestamp>.<body>")`.',
-        required: ['id', 'endpointId', 'event', 'payload', 'status', 'attempts', 'createdAt'],
-        properties: {
-          id: { type: 'string', format: 'uuid' },
-          endpointId: { type: 'string', format: 'uuid' },
-          event: { type: 'string', enum: ['task.done'] },
-          payload: { type: 'object', additionalProperties: true },
-          status: { type: 'string', enum: ['PENDING', 'SUCCESS', 'FAILED'] },
-          responseStatus: { type: ['integer', 'null'] },
-          responseBody: { type: ['string', 'null'], maxLength: 2000 },
-          attempts: { type: 'integer', minimum: 0 },
-          lastError: { type: ['string', 'null'] },
-          createdAt: { type: 'string', format: 'date-time' },
-          deliveredAt: { type: ['string', 'null'], format: 'date-time' },
         },
       },
       ProjectMetrics: {
@@ -1255,7 +1260,10 @@ export const openapiDocument = {
           id: { type: 'string', format: 'uuid' },
           organizationId: { type: 'string', format: 'uuid' },
           actorId: { type: 'string', format: 'uuid' },
-          entityType: { type: 'string', enum: ['task', 'project', 'membership', 'comment', 'label'] },
+          entityType: {
+            type: 'string',
+            enum: ['task', 'project', 'membership', 'comment', 'label', 'webhook'],
+          },
           entityId: { type: 'string', format: 'uuid' },
           action: { type: 'string' },
           metadata: { type: 'object', additionalProperties: true },

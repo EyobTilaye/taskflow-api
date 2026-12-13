@@ -285,6 +285,7 @@ export const deleteProject = async (
   );
 
   await repository.hardDelete(projectId);
+  await projectMetrics.invalidateProjectMetrics(project.id);
   logger.info(`Project permanently deleted: ${project.name} (${project.key}) by user ${userId}`);
 };
 

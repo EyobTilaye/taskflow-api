@@ -90,7 +90,8 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
   feature code.
 - New env var → add to `config/env.ts` with a fallback AND `.env.example`.
 - Never commit `.env*`. `.env.example` uses `PORT=4000`; the code default is
-  `3000`; Docker maps `4000:4000`.
+  `3000`. Compose runs only Postgres (host port `55432`) and Redis; the API and
+  worker run on the host or from the Dockerfile.
 
 ## Testing
 
@@ -129,7 +130,14 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 - `project.service.ts` hardcodes role arrays (should use `PERMISSIONS`).
 - Status-transition / permission checks run outside the OCC transaction
   (TOCTOU window).
-- Rate limiting is in-memory (single-instance); Redis is Phase 3.
-- No cache / queue / workers yet (Phase 3). Idempotency replay is persisted
-  before the response is flushed.
+- Rate limiting is in-memory (single-instance); Redis backs the cache and
+  queues, not rate limiting.
+- Cache invalidation is best-effort: a failed Redis delete can serve a stale
+  membership until its 60s TTL, and read-after-invalidate can briefly
+  repopulate a stale value.
+- Webhook delivery is at-least-once: a retried job re-sends to every active
+  endpoint, including ones that already succeeded.
+- Webhook URL validation rejects literal loopback/private/link-local hosts and
+  non-HTTP schemes, but DNS names can still rebind to a private address.
+- Idempotency replay is persisted before the response is flushed.
 - Docs (`system-design.md`, `database-design.md`, `openapi.json`) can drift.

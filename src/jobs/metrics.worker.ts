@@ -3,9 +3,15 @@ import { config } from '../config/env';
 import { QUEUE_NAMES } from '../lib/queue';
 import { createBullConnection } from '../lib/redis';
 import { cacheProjectMetrics, computeProjectMetrics } from '../modules/project/project.metrics';
+import { logger } from '../shared/utils/logger/logger';
 import { ProjectMetricsJob } from './metrics.job';
 
 export const processMetricsJob = async (job: Job): Promise<void> => {
+  if (job.name !== 'recalculate') {
+    logger.warn('Unknown metrics job', { name: job.name });
+    return;
+  }
+
   const { projectId } = job.data as ProjectMetricsJob;
   const metrics = await computeProjectMetrics(projectId);
   await cacheProjectMetrics(metrics);

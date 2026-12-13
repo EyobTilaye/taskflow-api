@@ -47,6 +47,14 @@ npm run dev
 | `RATE_LIMIT_WRITE_MAX` | `120` | Per window. |
 | `IDEMPOTENCY_TTL_MS` | `86400000` | 24 hours. |
 | `IDEMPOTENCY_MAX_KEY_LENGTH` | `255` | Max `Idempotency-Key` length. |
+| `REDIS_URL` | `redis://localhost:6379` | Cache + BullMQ connection. |
+| `REDIS_ENABLED` | `true` | `false` disables all cache reads/writes. |
+| `REDIS_MEMBERSHIP_TTL_SECONDS` | `60` | Membership cache TTL. |
+| `REDIS_PROJECT_METRICS_TTL_SECONDS` | `300` | Project metrics cache TTL. |
+| `QUEUE_ENABLED` | `true` | `false` makes producers no-op and the worker exit. |
+| `WORKER_CONCURRENCY` | `5` | Jobs processed in parallel per worker. |
+| `WEBHOOK_TIMEOUT_MS` | `5000` | Per-delivery HTTP timeout. |
+| `WEBHOOK_MAX_ATTEMPTS` | `5` | BullMQ attempts for `task.done` deliveries. |
 
 New variables must be added to both `.env.example` and `src/config/env.ts`.
 

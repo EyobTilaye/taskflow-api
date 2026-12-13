@@ -1893,11 +1893,12 @@ Commit: docs(ops): document Redis, workers, webhooks, and metrics
 - [x] `task.done` transition enqueues a signed webhook; deliveries are logged
       with status/attempts; failed deliveries retry.
 - [x] Project metrics are cached and recalculated by a worker; the endpoint
-      returns the same shape as the synchronous stats.
+      returns task counts by status (`total`, `counts`, `completionRate`),
+      distinct from the organization-level stats endpoint.
 - [x] `docs/operations.md` documents local run, env vars, queues, signatures,
       and troubleshooting.
 - [x] OpenAPI contract and `docs/system-design.md` updated.
-- [ ] Merged to `main` through a PR with green CI.
+- [x] Merged to `main` through a PR with green CI.
 
 ## Default decisions
 

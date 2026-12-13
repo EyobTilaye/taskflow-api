@@ -1,4 +1,5 @@
 import { app } from './app';
+import { closeQueues } from './lib/queue';
 import { prisma } from './lib/prisma';
 import { closeRedis, connectRedis } from './lib/redis';
 import { logger } from './shared/utils/logger/logger';
@@ -8,6 +9,7 @@ import { config } from './config/env';
 const gracefulShutdown = async (signal: string) => {
   logger.info(`Received ${signal}. Shutting down gracefully...`);
   try {
+    await closeQueues();
     await closeRedis();
     await prisma.$disconnect();
   } catch (error) {

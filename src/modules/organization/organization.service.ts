@@ -222,7 +222,20 @@ export const updateMemberRole = async (
     throw new AuthorizationError("Only the owner can make someone an admin");
   }
 
-  const updated = await repository.updateMemberRole(userId, organizationId, roleEnum);
+  const updated = await prisma.$transaction(async (tx) => {
+    const membership = await repository.updateMemberRole(tx, userId, organizationId, roleEnum);
+
+    await activityRepository.record(tx, {
+      organizationId,
+      actorId: adminId,
+      entityType: 'membership',
+      entityId: targetMembership.id,
+      action: 'membership.role_updated',
+      metadata: { userId, from: targetMembership.role, to: roleEnum },
+    });
+
+    return membership;
+  });
   await invalidateMembership(userId, organizationId);
   logger.info(`Role updated for user ${userId} in organization ${organizationId} to ${role}`);
   return updated;
@@ -262,7 +275,18 @@ export const removeMember = async (
     throw new AuthorizationError("Only the owner can remove an admin");
   }
 
-  await repository.removeMember(userId, organizationId);
+  await prisma.$transaction(async (tx) => {
+    await repository.removeMember(tx, userId, organizationId);
+
+    await activityRepository.record(tx, {
+      organizationId,
+      actorId: adminId,
+      entityType: 'membership',
+      entityId: targetMembership.id,
+      action: 'membership.removed',
+      metadata: { userId, role: targetMembership.role },
+    });
+  });
   await invalidateMembership(userId, organizationId);
   logger.info(`User ${userId} removed from organization ${organizationId} by ${adminId}`);
 };

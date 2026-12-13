@@ -1608,7 +1608,51 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "default": 10
+              "default": 20
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "task",
+                "project",
+                "membership",
+                "comment",
+                "label",
+                "webhook"
+              ]
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
             }
           }
         ],
@@ -3326,7 +3370,7 @@
           "Webhooks"
         ],
         "summary": "Create a webhook endpoint",
-        "description": "Requires `webhook:manage` (OWNER and ADMIN). The generated secret is returned exactly once in this response; store it server-side. Audited as `webhook.created`.",
+        "description": "Requires `webhook:manage` (OWNER and ADMIN). The generated secret is returned exactly once in this response; store it server-side. The URL must be a public `http(s)` endpoint; loopback, private, link-local, and non-HTTP destinations are rejected. Audited as `webhook.created`.",
         "security": [
           {
             "bearerAuth": []
@@ -3420,7 +3464,7 @@
           "Webhooks"
         ],
         "summary": "Update a webhook endpoint",
-        "description": "Requires `webhook:manage` (OWNER and ADMIN). Partial update of `url`, `events`, and/or `active`; at least one field is required. Secrets are not returned. Audited as `webhook.updated`.",
+        "description": "Requires `webhook:manage` (OWNER and ADMIN). Partial update of `url`, `events`, and/or `active`; at least one field is required. A new `url` must be public `http(s)`. Secrets are not returned. Audited as `webhook.updated`.",
         "security": [
           {
             "bearerAuth": []
@@ -4341,7 +4385,8 @@
           },
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Public http(s) destination; private and link-local hosts are rejected."
           },
           "events": {
             "type": "array",
@@ -4378,7 +4423,8 @@
         "properties": {
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Public http(s) destination; private and link-local hosts are rejected."
           },
           "events": {
             "type": "array",
@@ -4405,7 +4451,8 @@
         "properties": {
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Public http(s) destination; private and link-local hosts are rejected."
           },
           "events": {
             "type": "array",
@@ -4419,81 +4466,6 @@
           },
           "active": {
             "type": "boolean"
-          }
-        }
-      },
-      "WebhookDelivery": {
-        "type": "object",
-        "description": "One delivery attempt. `task.done` payloads are signed with `sha256=HMAC_SHA256(secret, \"<timestamp>.<body>\")`.",
-        "required": [
-          "id",
-          "endpointId",
-          "event",
-          "payload",
-          "status",
-          "attempts",
-          "createdAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "endpointId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "event": {
-            "type": "string",
-            "enum": [
-              "task.done"
-            ]
-          },
-          "payload": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "SUCCESS",
-              "FAILED"
-            ]
-          },
-          "responseStatus": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "responseBody": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 2000
-          },
-          "attempts": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "lastError": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "deliveredAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -4589,7 +4561,8 @@
               "project",
               "membership",
               "comment",
-              "label"
+              "label",
+              "webhook"
             ]
           },
           "entityId": {
