@@ -8,6 +8,7 @@ import * as labelRepository from '../label/label.repository';
 import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from './task.type';
 import { AuthorizationError, BadRequestError, NotFoundError } from '../../shared/types/errors';
 import { PERMISSIONS, can } from '../../shared/auth/permissions';
+import { enqueueTaskDoneWebhook } from '../../jobs/webhook.job';
 import { logger } from '../../shared/utils/logger/logger';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
@@ -205,6 +206,7 @@ export const updateTask = async (
 
   const { version: expectedVersion, ...patch } = data;
   const organizationId = task.project.organizationId;
+  const movedToDone = task.status !== TaskStatus.DONE && data.status === TaskStatus.DONE;
   const entries = buildActivityEntries(task, patch);
 
   // Permission and transition checks happen above; inside the transaction the
@@ -225,6 +227,18 @@ export const updateTask = async (
   });
 
   logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(patch) });
+
+  // After commit only: an enqueue failure must not roll back a successful update.
+  if (movedToDone) {
+    await enqueueTaskDoneWebhook({
+      organizationId,
+      projectId: task.projectId,
+      taskId,
+      title: updated.title,
+      actorId: actor.userId,
+    });
+  }
+
   return toTaskResponse(updated);
 };
 
