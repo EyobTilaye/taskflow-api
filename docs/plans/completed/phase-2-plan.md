@@ -25,8 +25,8 @@ Activity Logs. Everything except Comments and Labels is implemented. The rest
 
 ## Out of scope: Redis & BullMQ
 
-Redis caching and BullMQ workers are **Phase 3** (`docs/plans/active/phase-3-plan.md`).
-Do not add them here.
+Redis caching and BullMQ workers were **Phase 3**
+(`docs/plans/completed/phase-3-plan.md`). Do not add them here.
 
 ## Current reality / dependencies
 

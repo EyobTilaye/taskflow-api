@@ -1,5 +1,8 @@
 # Phase 3 — Redis, BullMQ & Background Workers
 
+> **Status: complete and merged.** This is a historical plan; do not treat it
+> as current requirements.
+>
 > Durable plan. Read this first in a new session. Implement **one slice per
 > session** using `docs/implementation-playbook.md`.
 >
@@ -350,7 +353,7 @@ docker compose config >/dev/null
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-1".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-1".
 
 Read only:
 - src/config/env.ts
@@ -519,7 +522,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-2".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-2".
 
 Read only:
 - src/lib/redis.ts
@@ -591,7 +594,7 @@ npx vitest run src/__tests__/integration/membership-cache.test.ts
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-3".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-3".
 
 Read only:
 - src/modules/organization/membership.cache.ts
@@ -752,7 +755,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-4".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-4".
 
 Read only:
 - src/config/env.ts
@@ -890,7 +893,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-5".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-5".
 
 Read only:
 - src/lib/queue.ts
@@ -1023,7 +1026,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-6".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-6".
 
 Read only:
 - prisma/schema.prisma
@@ -1155,7 +1158,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-7".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-7".
 
 Read only:
 - src/modules/label/label.repository.ts
@@ -1228,7 +1231,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-8".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-8".
 
 Read only:
 - src/modules/label/label.controller.ts
@@ -1292,7 +1295,7 @@ npx vitest run src/__tests__/integration/webhooks.test.ts
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-9".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-9".
 
 Read only:
 - src/__tests__/integration/helpers.ts
@@ -1487,7 +1490,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-10".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-10".
 
 Read only:
 - src/jobs/email.worker.ts
@@ -1728,7 +1731,7 @@ npm run lint
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-11".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-11".
 
 Read only:
 - src/modules/project/project.service.ts
@@ -1762,7 +1765,7 @@ deployable.
 
 ### Read only
 - `docs/system-design.md` (architecture, permission matrix, roadmap sections)
-- `docs/plans/active/phase-3-plan.md`
+- `docs/plans/completed/phase-3-plan.md`
 - `src/docs/openapi.ts` (grep the organization/project/task sections; do not
   read the whole file)
 - `.env.example`
@@ -1771,7 +1774,7 @@ deployable.
 ### Create/modify
 - `docs/system-design.md`
 - `docs/operations.md` (new)
-- `docs/plans/active/phase-3-plan.md` (tick the DoD boxes)
+- `docs/plans/completed/phase-3-plan.md` (tick the DoD boxes)
 - `src/docs/openapi.ts`
 - `docs/openapi.json` (generated)
 - `Dockerfile` (new, if missing)
@@ -1852,11 +1855,11 @@ npm run build
 
 ### Prompt
 ```text
-Read docs/plans/active/phase-3-plan.md and follow ONLY "Slice P3-12".
+Read docs/plans/completed/phase-3-plan.md and follow ONLY "Slice P3-12".
 
 Read only:
 - docs/system-design.md (architecture, permission matrix, roadmap only)
-- docs/plans/active/phase-3-plan.md
+- docs/plans/completed/phase-3-plan.md
 - src/docs/openapi.ts (grep the organization/project/task sections; do not read it all)
 - .env.example
 - docker-compose.yml
@@ -1864,7 +1867,7 @@ Read only:
 Create/modify only:
 - docs/system-design.md
 - docs/operations.md
-- docs/plans/active/phase-3-plan.md
+- docs/plans/completed/phase-3-plan.md
 - src/docs/openapi.ts
 - docs/openapi.json
 - Dockerfile
