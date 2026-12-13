@@ -1,8 +1,8 @@
 import { TaskStatus } from '@prisma/client';
 import { config } from '../../config/env';
-import { prisma } from '../../lib/prisma';
 import { redis } from '../../lib/redis';
 import { logger } from '../../shared/utils/logger/logger';
+import * as repository from './project.repository';
 
 export interface ProjectMetrics {
   projectId: string;
@@ -27,11 +27,7 @@ const emptyCounts = (): Record<TaskStatus, number> => ({
  * counts match the synchronous project response.
  */
 export const computeProjectMetrics = async (projectId: string): Promise<ProjectMetrics> => {
-  const grouped = await prisma.task.groupBy({
-    by: ['status'],
-    where: { projectId, deletedAt: null },
-    _count: { id: true },
-  });
+  const grouped = await repository.getTaskStatusCounts(projectId);
 
   const counts = emptyCounts();
   for (const row of grouped) {

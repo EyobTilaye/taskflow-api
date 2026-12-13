@@ -222,5 +222,19 @@ describe('project metrics', () => {
         expect(job?.data).toEqual({ projectId });
       },
     );
+
+    it('drops the cache key when a project is hard deleted', async () => {
+      const projectId = await newProject();
+      await addTasks(projectId, owner.id, [TaskStatus.TODO]);
+
+      await getProjectMetrics(projectId);
+      expect(await redis.get(metricsKey(projectId))).not.toBeNull();
+
+      const res = await request(app)
+        .delete(`/api/v1/projects/${projectId}`)
+        .set('authorization', `Bearer ${owner.token}`);
+      expect(res.status).toBe(204);
+      expect(await redis.get(metricsKey(projectId))).toBeNull();
+    });
   });
 });

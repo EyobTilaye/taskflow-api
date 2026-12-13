@@ -200,6 +200,15 @@ export const countByOrganization = async (organizationId: string): Promise<numbe
   });
 };
 
+/** Task counts by status for one project; soft-deleted tasks are excluded. */
+export const getTaskStatusCounts = async (projectId: string) => {
+  return prisma.task.groupBy({
+    by: ['status'],
+    where: { projectId, deletedAt: null },
+    _count: { id: true },
+  });
+};
+
 export const getProjectStats = async (organizationId: string) => {
   return prisma.project.groupBy({
     by: ['status'],
