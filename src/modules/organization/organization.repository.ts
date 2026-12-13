@@ -139,11 +139,12 @@ export const getMembers = async (organizationId: string, sort?: string, order?: 
 };
 
 export const updateMemberRole = async (
+  db: DbClient,
   userId: string,
   organizationId: string,
   role: MembershipRole
 ) => {
-  return prisma.membership.update({
+  return db.membership.update({
     where: {
       userId_organizationId: {
         userId,
@@ -164,8 +165,8 @@ export const updateMemberRole = async (
   });
 };
 
-export const removeMember = async (userId: string, organizationId: string) => {
-  return prisma.membership.delete({
+export const removeMember = async (db: DbClient, userId: string, organizationId: string) => {
+  return db.membership.delete({
     where: {
       userId_organizationId: {
         userId,

@@ -18,9 +18,7 @@ interface CommentActor {
 
 const MODERATOR_ROLES: readonly MembershipRole[] = [MembershipRole.OWNER, MembershipRole.ADMIN];
 
-// The audit input union predates the comment entity while the activity table
-// stores a free-form string. Widen locally rather than edit another module.
-const COMMENT_ENTITY_TYPE = 'comment' as unknown as RecordActivityInput['entityType'];
+const COMMENT_ENTITY_TYPE: RecordActivityInput['entityType'] = 'comment';
 
 type CommentRecord = {
   id: string;

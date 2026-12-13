@@ -12,9 +12,7 @@ import { logger } from '../../shared/utils/logger/logger';
 const DEFAULT_LABEL_COLOR = '#64748b';
 const DUPLICATE_NAME_MESSAGE = 'A label with this name already exists in this organization';
 
-// The audit input union predates the label entity while the activity table
-// stores a free-form string. Widen locally rather than edit another module.
-const LABEL_ENTITY_TYPE = 'label' as unknown as RecordActivityInput['entityType'];
+const LABEL_ENTITY_TYPE: RecordActivityInput['entityType'] = 'label';
 
 const toLabelResponse = (label: Label): LabelResponse => {
   const { deletedAt: _deletedAt, ...rest } = label;

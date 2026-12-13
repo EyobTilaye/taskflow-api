@@ -3,7 +3,7 @@ import { ActivityLog } from '@prisma/client';
 export interface RecordActivityInput {
   organizationId: string;
   actorId: string;
-  entityType: 'task' | 'project' | 'membership';
+  entityType: 'task' | 'project' | 'membership' | 'comment' | 'label' | 'webhook';
   entityId: string;
   action: string;
   metadata?: Record<string, unknown>;

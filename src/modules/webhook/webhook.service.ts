@@ -16,9 +16,7 @@ import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
 import { logger } from '../../shared/utils/logger/logger';
 
-// The audit input union predates the webhook entity while the activity table
-// stores a free-form string. Widen locally rather than edit another module.
-const WEBHOOK_ENTITY_TYPE = 'webhook' as unknown as RecordActivityInput['entityType'];
+const WEBHOOK_ENTITY_TYPE: RecordActivityInput['entityType'] = 'webhook';
 
 const NOT_FOUND = 'Webhook endpoint';
 
