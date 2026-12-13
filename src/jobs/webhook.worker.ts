@@ -5,6 +5,7 @@ import { createBullConnection } from '../lib/redis';
 import * as repository from '../modules/webhook/webhook.repository';
 import { logger } from '../shared/utils/logger/logger';
 import { signWebhookPayload } from '../shared/utils/webhook-signature';
+import { webhookUrlError } from '../shared/utils/webhook-url';
 import { TaskDoneWebhookJob } from './webhook.job';
 
 /**
@@ -43,6 +44,25 @@ export const processWebhookJob = async (job: Job): Promise<void> => {
       payload,
     });
 
+    // Rows created before URL validation existed (or by direct DB writes) must
+    // not be fetched. Configuration errors are not retried: they need a fix.
+    const urlError = webhookUrlError(endpoint.url);
+    if (urlError) {
+      logger.warn('Skipping webhook with a disallowed URL', {
+        webhookId: endpoint.id,
+        message: urlError,
+      });
+      await repository.updateDelivery(delivery.id, {
+        status: 'FAILED',
+        attempts: job.attemptsMade + 1,
+        lastError: urlError,
+      });
+      continue;
+    }
+
+    let responseStatus: number | null = null;
+    let responseBody: string | null = null;
+
     try {
       const response = await fetch(endpoint.url, {
         method: 'POST',
@@ -57,13 +77,14 @@ export const processWebhookJob = async (job: Job): Promise<void> => {
         signal: AbortSignal.timeout(config.webhooks.timeoutMs),
       });
 
-      const responseBody = (await response.text()).slice(0, 2000);
+      responseStatus = response.status;
+      responseBody = (await response.text()).slice(0, 2000);
       if (!response.ok) {
         throw new Error(`Webhook responded ${response.status}`);
       }
       await repository.updateDelivery(delivery.id, {
         status: 'SUCCESS',
-        responseStatus: response.status,
+        responseStatus,
         responseBody,
         attempts: job.attemptsMade + 1,
         deliveredAt: new Date(),
@@ -73,6 +94,8 @@ export const processWebhookJob = async (job: Job): Promise<void> => {
       failures.push(error as Error);
       await repository.updateDelivery(delivery.id, {
         status: 'FAILED',
+        responseStatus,
+        responseBody,
         attempts: job.attemptsMade + 1,
         lastError: message,
       });

@@ -1,10 +1,21 @@
 import { z } from 'zod';
+import { webhookUrlError } from '../../shared/utils/webhook-url';
 
 export const webhookEventSchema = z.enum(['task.done']);
 
+const webhookUrlSchema = z
+  .string()
+  .url()
+  .superRefine((value, ctx) => {
+    const error = webhookUrlError(value);
+    if (error) {
+      ctx.addIssue({ code: 'custom', message: error });
+    }
+  });
+
 export const createWebhookSchema = z
   .object({
-    url: z.string().url(),
+    url: webhookUrlSchema,
     events: z.array(webhookEventSchema).min(1).default(['task.done']),
     active: z.boolean().optional(),
   })
@@ -12,7 +23,7 @@ export const createWebhookSchema = z
 
 export const updateWebhookSchema = z
   .object({
-    url: z.string().url().optional(),
+    url: webhookUrlSchema.optional(),
     events: z.array(webhookEventSchema).min(1).optional(),
     active: z.boolean().optional(),
   })

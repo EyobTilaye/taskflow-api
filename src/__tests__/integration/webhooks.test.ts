@@ -120,6 +120,19 @@ describe('webhook endpoints', () => {
     expect(
       (await createWebhook(owner, org, { url: 'https://example.com', unknown: true })).status,
     ).toBe(400);
+
+    // Webhook destinations are tenant-controlled, so only public http(s) URLs.
+    for (const url of [
+      'file:///etc/passwd',
+      'ftp://example.com/hook',
+      'http://localhost:3000/hook',
+      'http://127.0.0.1/hook',
+      'http://169.254.169.254/latest/meta-data',
+      'http://10.0.0.5/hook',
+      'http://[::1]/hook',
+    ]) {
+      expect((await createWebhook(owner, org, { url })).status).toBe(400);
+    }
   });
 
   it('lists endpoints without exposing secrets and paginates', async () => {
@@ -366,5 +379,15 @@ describe('webhook endpoints', () => {
         where: { organizationId: auditOrg, entityType: 'webhook', entityId: webhookId },
       }),
     ).toBe(4);
+
+    // The activity filter accepts the same entity types the services write.
+    const filtered = await request(app)
+      .get(`/api/v1/organizations/${auditOrg}/activity?entityType=webhook`)
+      .set('authorization', bearer(owner));
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.items).toHaveLength(4);
+    expect(
+      filtered.body.data.items.every((item: { entityType: string }) => item.entityType === 'webhook'),
+    ).toBe(true);
   });
 });

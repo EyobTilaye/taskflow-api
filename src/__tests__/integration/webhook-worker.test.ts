@@ -152,7 +152,8 @@ describe('webhook delivery worker', () => {
     expect(delivery?.status).toBe('FAILED');
     expect(delivery?.lastError).toBe('Webhook responded 500');
     expect(delivery?.attempts).toBe(1);
-    expect(delivery?.responseStatus).toBeNull();
+    expect(delivery?.responseStatus).toBe(500);
+    expect(delivery?.responseBody).toBe('boom');
   });
 
   it('skips inactive and soft-deleted endpoints', async () => {
