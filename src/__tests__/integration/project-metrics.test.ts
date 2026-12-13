@@ -11,7 +11,9 @@ import {
   getProjectMetrics,
   invalidateProjectMetrics,
 } from '../../modules/project/project.metrics';
+import { enqueueProjectMetrics, projectMetricsJobId } from '../../jobs/metrics.job';
 import { processMetricsJob } from '../../jobs/metrics.worker';
+import { getQueue, QUEUE_NAMES } from '../../lib/queue';
 import {
   assertTestDatabase,
   createOrganization,
@@ -201,5 +203,24 @@ describe('project metrics', () => {
         completionRate: 0,
       });
     });
+
+    it.skipIf(!config.queue.enabled)(
+      'enqueues a recalculation job with the dedupe id',
+      async () => {
+        const projectId = await newProject();
+        const queue = getQueue(QUEUE_NAMES.projectMetrics);
+
+        await enqueueProjectMetrics(projectId);
+        // A second update in the same window reuses the pending job.
+        await enqueueProjectMetrics(projectId);
+
+        // Job ids with `:` are rejected by BullMQ, so this also guards the
+        // producer from silently swallowing a broken id.
+        const job = await queue.getJob(projectMetricsJobId(projectId));
+        expect(job).toBeDefined();
+        expect(job?.name).toBe('recalculate');
+        expect(job?.data).toEqual({ projectId });
+      },
+    );
   });
 });
