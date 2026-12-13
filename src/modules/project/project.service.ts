@@ -1,5 +1,6 @@
 import { MembershipRole } from '@prisma/client';
 import * as repository from './project.repository';
+import * as projectMetrics from './project.metrics';
 import * as organizationRepository from '../organization/organization.repository';
 import { 
   CreateProjectInput, 
@@ -285,6 +286,22 @@ export const deleteProject = async (
 
   await repository.hardDelete(projectId);
   logger.info(`Project permanently deleted: ${project.name} (${project.key}) by user ${userId}`);
+};
+
+/**
+ * Read-only metrics: membership is re-checked here (reads need no write
+ * permission), then the cached counters are returned; a miss recomputes.
+ */
+export const getProjectProgressMetrics = async (projectId: string, userId: string) => {
+  const project = await repository.findById(projectId);
+  if (!project) {
+    throw new NotFoundError('Project');
+  }
+
+  const membership = await organizationRepository.getUserRole(userId, project.organizationId);
+  authorizeProject(membership, null, "You don't have access to this project");
+
+  return projectMetrics.getProjectMetrics(projectId);
 };
 
 export const getProjectStats = async (

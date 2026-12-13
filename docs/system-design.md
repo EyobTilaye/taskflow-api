@@ -116,27 +116,31 @@ Not included in Version 1.
 
 # 5. High-Level Architecture
 
+```text
 Client
 │
 ▼
-Express Routes
-│
-▼
-Controllers
-│
-▼
-Services
-│
-▼
-Repositories
-│
-▼
-Prisma ORM
-│
-▼
-PostgreSQL
+Express Routes → Controllers → Services → Repositories → Prisma ORM → PostgreSQL
+                                  │
+                                  ├── Redis         (membership + metrics cache)
+                                  │
+                                  └── BullMQ queues (best-effort producers)
+                                            │
+                                            ▼
+                                   Worker process (npm run worker)
+                                   ├── emails          → Mailer (console in Phase 3)
+                                   ├── webhooks        → active endpoints, HMAC-signed
+                                   └── project-metrics → recompute cached counters
+```
 
 Each layer has one responsibility.
+
+The API stays request/response only. Slow or failure-prone side effects (invite
+mail, outbound webhooks, metrics recalculation) are handed to Redis-backed
+queues after the database transaction commits; a separate worker process runs
+the consumers. Redis is optional: when it is unavailable the API falls back to
+Postgres and keeps serving, and producers skip enqueueing (see
+[operations.md](operations.md)).
 
 ---
 
@@ -532,6 +536,7 @@ soft delete. Attach and detach are idempotent.
 | Create/Update Label      |  ✅   |  ✅   |   ✅    |   ❌   |    ❌     |
 | Delete Label             |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 | Assign Label to Task     |  ✅   |  ✅   |   ✅    |   ✅   |    ❌     |
+| Manage Webhooks          |  ✅   |  ✅   |   ❌    |   ❌   |    ❌     |
 
 ---
 
@@ -701,45 +706,23 @@ types/
 
 # 22. Project Roadmap
 
-Phase 1
+The original feature-by-phase list is complete. Current status:
 
-Foundation
+| Phase | Scope | Status |
+| --- | --- | --- |
+| Phase 1 | Multi-tenant isolation, RBAC, optimistic concurrency, append-only audit | Complete |
+| API hardening | Refresh rotation, cookies, rate limits, request IDs, idempotency, OpenAPI | Complete |
+| Phase 2 | Comments and labels | Complete |
+| Phase 3 | Redis cache, BullMQ queues, worker process, invite emails, webhooks, async project metrics | Current |
 
-Phase 2
+Future work (not scheduled):
 
-Authentication
-
-Phase 3
-
-Organizations
-
-Phase 4
-
-Projects
-
-Phase 5
-
-Tasks
-
-Phase 6
-
-Comments
-
-Phase 7
-
-Labels
-
-Phase 8
-
-Activity Logs
-
-Phase 9
-
-Testing
-
-Phase 10
-
-Deployment
+- A real email provider behind the existing `Mailer` interface.
+- A transactional outbox for webhooks (the delivery log is the current audit
+  trail).
+- Encrypting webhook secrets at rest and exposing delivery history via the API.
+- Multi-instance rate limiting backed by Redis, then cache/queue dashboards and
+  alerting.
 
 ---
 
@@ -935,11 +918,36 @@ apply extension resolution to it; use static imports instead.
 - Restoring an archived project whose key was reused can conflict at the
   database level; the API surfaces that as `409`.
 
+### Redis, Queues, and Workers (Phase 3)
+
+- **Cache:** one shared `ioredis` connection (`lazyConnect`,
+  `enableOfflineQueue: false`) backs the membership cache
+  (`membership:<orgId>:<userId>`, 60s TTL, positive entries only, invalidated on
+  every membership mutation) and the project metrics cache
+  (`project:<id>:metrics`, 300s TTL). Every cache call is best-effort and falls
+  back to Postgres; a Redis outage never fails a request or fails open.
+- **Queues:** BullMQ queues `emails`, `webhooks`, and `project-metrics` use a
+  dedicated connection per queue/worker. Producers enqueue after commit and
+  log-and-continue on failure, so a queue outage cannot roll back a mutation.
+- **Worker:** `npm run worker` starts a separate process that consumes all three
+  queues with retries and exponential backoff. The API never starts workers.
+- **Webhooks:** `webhook_endpoints` (per organization, `webhook:manage` for
+  OWNER/ADMIN) receive `task.done` events when a task transitions to `DONE`.
+  Each attempt writes a `webhook_deliveries` row and is signed with
+  `HMAC_SHA256(secret, "<timestamp>.<body>")`. Secrets are returned only on
+  create and rotate; listing never exposes them.
+- **Metrics:** project progress counters are cached and recomputed
+  asynchronously on task create/update/delete; `GET /projects/:id/metrics`
+  returns the same shape whether the value came from Redis or Postgres.
+
+Operational details (env vars, queues, signature verification, delivery
+inspection, troubleshooting) live in [operations.md](operations.md).
+
 ### CI
 
 - `.github/workflows/ci.yml` runs `npm ci`, Prisma generate/migrate, typecheck,
-  lint, tests, and build against a PostgreSQL service database
-  (`taskflow_test`).
+  lint, OpenAPI drift check, tests, and build against PostgreSQL
+  (`taskflow_test`) and Redis services.
 
 ## Optimistic Concurrency (Task)
 

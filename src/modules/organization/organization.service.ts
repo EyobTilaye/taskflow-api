@@ -1,4 +1,8 @@
+import { invalidateMembership, invalidateOrganizationMemberships } from './membership.cache';
+import { enqueueInviteEmail } from '../../jobs/email.job';
+import { prisma } from '../../lib/prisma';
 import * as repository from "./organization.repository";
+import * as activityRepository from '../activity/activity.repository';
 import { OrganizationResponse,UpdateOrganizationInput,createOrganizationInput, InviteMemberInput, MembershipResponse} from "./organization.type";
 import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } from "../../shared/types/errors";
 import { logger } from "../../shared/utils/logger/logger";
@@ -34,7 +38,8 @@ export const createOrganization = async(userId: string, data: createOrganization
 
 
   //add owner using the userId and membershipRole - owner
-  await repository.addMember({organizationId: organization.id,userId,role: "OWNER"});
+  await repository.addMember(prisma, {organizationId: organization.id,userId,role: "OWNER"});
+  await invalidateMembership(userId, organization.id);
 
 
   logger.info(`Organization create: ${organization.name}`,{
@@ -98,6 +103,7 @@ export const deleteOrganization = async (id: string, userId: string): Promise<vo
   }
 
   await repository.update(id, { deletedAt: new Date() });
+  await invalidateOrganizationMemberships(id);
   logger.info(`Organization deleted: ${organization.name} by user ${userId}`);
 };
 
@@ -136,12 +142,34 @@ export const inviteMember = async (
     throw new ConflictError("User is already a member of this organization");
   }
 
-  // Add member
-  const membership = await repository.addMember({
-    organizationId,
-    userId: user.id,
-    role: data.role || 'MEMBER',
-    invitedBy: inviterId
+  // Add member and record the audit log atomically.
+  const membership = await prisma.$transaction(async (tx) => {
+    const created = await repository.addMember(tx, {
+      organizationId,
+      userId: user.id,
+      role: data.role || 'MEMBER',
+      invitedBy: inviterId,
+    });
+
+    await activityRepository.record(tx, {
+      organizationId,
+      actorId: inviterId,
+      entityType: 'membership',
+      entityId: created.id,
+      action: 'membership.invited',
+      metadata: { userId: user.id, email: user.email, role: created.role },
+    });
+
+    return created;
+  });
+  await invalidateMembership(user.id, organizationId);
+
+  // Best-effort: enqueueInviteEmail swallows queue failures so a Redis outage
+  // never turns a successful invite into an error.
+  await enqueueInviteEmail({
+    to: user.email,
+    organizationName: organization.name,
+    role: membership.role,
   });
 
   logger.info(`User ${user.email} invited to organization ${organization.name} by ${inviterId}`);
@@ -195,6 +223,7 @@ export const updateMemberRole = async (
   }
 
   const updated = await repository.updateMemberRole(userId, organizationId, roleEnum);
+  await invalidateMembership(userId, organizationId);
   logger.info(`Role updated for user ${userId} in organization ${organizationId} to ${role}`);
   return updated;
 };
@@ -234,6 +263,7 @@ export const removeMember = async (
   }
 
   await repository.removeMember(userId, organizationId);
+  await invalidateMembership(userId, organizationId);
   logger.info(`User ${userId} removed from organization ${organizationId} by ${adminId}`);
 };
 

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getHealth } from './health.controller';
+import { getHealth, getReady } from './health.controller';
 
 const router = Router();
 
@@ -10,6 +10,6 @@ const router = Router();
  */
 router.get('/', getHealth);
 router.get('/live', getHealth);
-router.get('/ready', getHealth);
+router.get('/ready', getReady);
 
 export { router as healthRouter };

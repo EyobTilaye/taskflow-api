@@ -1,5 +1,6 @@
 import { app } from './app';
 import { prisma } from './lib/prisma';
+import { closeRedis, connectRedis } from './lib/redis';
 import { logger } from './shared/utils/logger/logger';
 import { config } from './config/env';
 
@@ -7,6 +8,7 @@ import { config } from './config/env';
 const gracefulShutdown = async (signal: string) => {
   logger.info(`Received ${signal}. Shutting down gracefully...`);
   try {
+    await closeRedis();
     await prisma.$disconnect();
   } catch (error) {
     logger.error('Error during shutdown:', error);
@@ -27,11 +29,17 @@ process.on('unhandledRejection', (reason) => {
 process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
 
-// Start server
-const port = config.port;
+// Wrap startup in an async function: the project compiles to CommonJS under
+// NodeNext, so top-level await is not allowed.
+const start = async (): Promise<void> => {
+  await connectRedis();
 
-app.listen(port, () => {
-  logger.info(`Server running on port ${port}`);
-  logger.info(`Environment: ${config.env}`);
-  logger.info(`API Version: v${config.apiVersion}`);
-});
+  const port = config.port;
+  app.listen(port, () => {
+    logger.info(`Server running on port ${port}`);
+    logger.info(`Environment: ${config.env}`);
+    logger.info(`API Version: v${config.apiVersion}`);
+  });
+};
+
+void start();

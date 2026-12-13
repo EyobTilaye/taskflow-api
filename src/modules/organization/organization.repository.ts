@@ -1,5 +1,7 @@
-import {prisma} from '../../lib/prisma';
-import {MembershipRole, Organization} from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import { MembershipRole, Organization, Prisma } from '@prisma/client';
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 
 
 export const create = async (data: {
@@ -41,13 +43,16 @@ export const findBySlug = async(slug: string) =>{
 
 
 // to add member 
-export const addMember = async(data: {
-  organizationId: string;
-  userId: string;
-  role: MembershipRole;
-  invitedBy?: string
-}) =>{
-  return prisma.membership.create({
+export const addMember = async(
+  db: DbClient,
+  data: {
+    organizationId: string;
+    userId: string;
+    role: MembershipRole;
+    invitedBy?: string
+  }
+) =>{
+  return db.membership.create({
     data: {
       userId: data.userId,
       organizationId : data.organizationId,

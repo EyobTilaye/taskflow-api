@@ -102,4 +102,18 @@ export const config = {
     ttlMs: intFromEnv('IDEMPOTENCY_TTL_MS', 24 * 60 * 60 * 1000),
     maxKeyLength: intFromEnv('IDEMPOTENCY_MAX_KEY_LENGTH', 255),
   },
+  redis: {
+    enabled: process.env.REDIS_ENABLED !== 'false',
+    url: process.env.REDIS_URL || 'redis://localhost:6379',
+    membershipTtlSeconds: intFromEnv('REDIS_MEMBERSHIP_TTL_SECONDS', 60),
+    projectMetricsTtlSeconds: intFromEnv('REDIS_PROJECT_METRICS_TTL_SECONDS', 300),
+  },
+  queue: {
+    enabled: process.env.QUEUE_ENABLED !== 'false',
+    concurrency: intFromEnv('WORKER_CONCURRENCY', 5),
+  },
+  webhooks: {
+    timeoutMs: intFromEnv('WEBHOOK_TIMEOUT_MS', 5000),
+    maxAttempts: intFromEnv('WEBHOOK_MAX_ATTEMPTS', 5),
+  },
 } as const;

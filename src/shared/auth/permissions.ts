@@ -26,6 +26,7 @@ export const PERMISSIONS = {
   LABEL_UPDATE: 'label:update',
   LABEL_DELETE: 'label:delete',
   LABEL_ASSIGN: 'label:assign',
+  WEBHOOK_MANAGE: 'webhook:manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -52,6 +53,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     PERMISSIONS.LABEL_UPDATE,
     PERMISSIONS.LABEL_DELETE,
     PERMISSIONS.LABEL_ASSIGN,
+    PERMISSIONS.WEBHOOK_MANAGE,
   ],
   [MembershipRole.MANAGER]: [
     PERMISSIONS.PROJECT_CREATE,

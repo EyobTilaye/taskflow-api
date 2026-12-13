@@ -9,6 +9,7 @@ import {
 import { projectTaskRoutes, taskRoutes } from '../modules/task/task.routes';
 import { taskCommentRoutes, commentRoutes } from '../modules/comment/comment.routes';
 import { organizationLabelRoutes, labelRoutes } from '../modules/label/label.routes';
+import { organizationWebhookRoutes } from '../modules/webhook/webhook.routes';
 import { activityRoutes } from '../modules/activity/activity.routes';
 import { openapiDocument } from '../docs/openapi';
 import { writeRateLimiter } from '../shared/middleware/rateLimit';
@@ -39,6 +40,7 @@ v1.use('/users', userRoutes);
 v1.use('/organizations', organizationRoutes);
 v1.use('/organizations', organizationProjectRoutes);
 v1.use('/organizations', organizationLabelRoutes);
+v1.use('/organizations', organizationWebhookRoutes);
 v1.use('/organizations', activityRoutes);
 
 // Project-scoped collections and flat item routes.
