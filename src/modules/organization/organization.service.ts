@@ -1,6 +1,8 @@
 import { invalidateMembership, invalidateOrganizationMemberships } from './membership.cache';
 import { enqueueInviteEmail } from '../../jobs/email.job';
+import { prisma } from '../../lib/prisma';
 import * as repository from "./organization.repository";
+import * as activityRepository from '../activity/activity.repository';
 import { OrganizationResponse,UpdateOrganizationInput,createOrganizationInput, InviteMemberInput, MembershipResponse} from "./organization.type";
 import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } from "../../shared/types/errors";
 import { logger } from "../../shared/utils/logger/logger";
@@ -36,7 +38,7 @@ export const createOrganization = async(userId: string, data: createOrganization
 
 
   //add owner using the userId and membershipRole - owner
-  await repository.addMember({organizationId: organization.id,userId,role: "OWNER"});
+  await repository.addMember(prisma, {organizationId: organization.id,userId,role: "OWNER"});
   await invalidateMembership(userId, organization.id);
 
 
@@ -140,12 +142,25 @@ export const inviteMember = async (
     throw new ConflictError("User is already a member of this organization");
   }
 
-  // Add member
-  const membership = await repository.addMember({
-    organizationId,
-    userId: user.id,
-    role: data.role || 'MEMBER',
-    invitedBy: inviterId
+  // Add member and record the audit log atomically.
+  const membership = await prisma.$transaction(async (tx) => {
+    const created = await repository.addMember(tx, {
+      organizationId,
+      userId: user.id,
+      role: data.role || 'MEMBER',
+      invitedBy: inviterId,
+    });
+
+    await activityRepository.record(tx, {
+      organizationId,
+      actorId: inviterId,
+      entityType: 'membership',
+      entityId: created.id,
+      action: 'membership.invited',
+      metadata: { userId: user.id, email: user.email, role: created.role },
+    });
+
+    return created;
   });
   await invalidateMembership(user.id, organizationId);
 
