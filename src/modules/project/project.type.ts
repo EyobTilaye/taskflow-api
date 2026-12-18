@@ -1,4 +1,4 @@
-import { ProjectStatus } from '@prisma/client';
+import { Prisma, ProjectStatus } from '@prisma/client';
 
 export interface Project {
   id: string;
@@ -9,7 +9,7 @@ export interface Project {
   status: ProjectStatus;
   startDate: Date | null;
   endDate: Date | null;
-  settings: any | null;
+  settings: Prisma.JsonValue | null;
   createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -22,7 +22,7 @@ export interface CreateProjectInput {
   description?: string;
   startDate?: Date;
   endDate?: Date;
-  settings?: any;
+  settings?: Prisma.InputJsonValue;
 }
 
 export interface UpdateProjectInput {
@@ -32,7 +32,7 @@ export interface UpdateProjectInput {
   status?: ProjectStatus;
   startDate?: Date;
   endDate?: Date;
-  settings?: any;
+  settings?: Prisma.InputJsonValue;
 }
 
 export interface ProjectResponse {
@@ -44,10 +44,17 @@ export interface ProjectResponse {
   status: ProjectStatus;
   startDate: Date | null;
   endDate: Date | null;
-  settings: any | null;
+  settings: Prisma.JsonValue | null;
   createdBy: string | null;
   taskCount?: number;
   memberCount?: number;
+  taskCounts?: {
+    todo: number;
+    inProgress: number;
+    inReview: number;
+    done: number;
+    cancelled: number;
+  };
   createdAt: Date;
   updatedAt: Date;
 }

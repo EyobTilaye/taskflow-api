@@ -1,4 +1,4 @@
-import { MembershipRole } from '@prisma/client';
+import { MembershipRole, Project, TaskStatus } from '@prisma/client';
 import * as repository from './project.repository';
 import * as projectMetrics from './project.metrics';
 import * as organizationRepository from '../organization/organization.repository';
@@ -55,25 +55,36 @@ const generateProjectKey = (name: string): string => {
   return key;
 };
 
+type ProjectWithTaskSummary = Project & {
+  tasks?: Array<{ id: string; status: TaskStatus }>;
+  _count?: { tasks: number };
+};
+
 // Helper to format project response
-const formatProjectResponse = (project: any): ProjectResponse => {
+const formatProjectResponse = (project: ProjectWithTaskSummary): ProjectResponse => {
   const { tasks, _count, ...projectData } = project;
-  
+
   // Calculate task counts by status
-  const taskCounts = tasks?.reduce((acc: any, task: any) => {
-    acc[task.status] = (acc[task.status] || 0) + 1;
-    return acc;
-  }, {}) || {};
+  const taskCounts: Record<TaskStatus, number> = {
+    [TaskStatus.TODO]: 0,
+    [TaskStatus.IN_PROGRESS]: 0,
+    [TaskStatus.IN_REVIEW]: 0,
+    [TaskStatus.DONE]: 0,
+    [TaskStatus.CANCELLED]: 0,
+  };
+  for (const task of tasks ?? []) {
+    taskCounts[task.status] += 1;
+  }
 
   return {
     ...projectData,
     taskCount: _count?.tasks || tasks?.length || 0,
     taskCounts: {
-      todo: taskCounts.TODO || 0,
-      inProgress: taskCounts.IN_PROGRESS || 0,
-      inReview: taskCounts.IN_REVIEW || 0,
-      done: taskCounts.DONE || 0,
-      cancelled: taskCounts.CANCELLED || 0,
+      todo: taskCounts[TaskStatus.TODO],
+      inProgress: taskCounts[TaskStatus.IN_PROGRESS],
+      inReview: taskCounts[TaskStatus.IN_REVIEW],
+      done: taskCounts[TaskStatus.DONE],
+      cancelled: taskCounts[TaskStatus.CANCELLED],
     },
   };
 };

@@ -1,15 +1,52 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../utils/logger/logger';
+import { ApiErrorCode } from '../types/errors';
 import { sendError } from '../utils/response';
+
+const API_ERROR_CODES: readonly ApiErrorCode[] = [
+  'VALIDATION_ERROR',
+  'STALE_VERSION',
+  'TENANT_FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'RATE_LIMITED',
+  'INTERNAL',
+  'UNAUTHORIZED',
+];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isApiErrorCode = (value: unknown): value is ApiErrorCode =>
+  typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value);
+
 export const errorHandler = (
-  err: any,
+  err: unknown,
   req: Request,
   res: Response,
   _next: NextFunction
 ) => {
-  logger.error(err.message, {
-    stack: err.stack,
+  const record = isRecord(err) ? err : {};
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof record.message === 'string'
+        ? record.message
+        : 'Internal server error';
+  const stack =
+    err instanceof Error
+      ? err.stack
+      : typeof record.stack === 'string'
+        ? record.stack
+        : undefined;
+  const statusCode = typeof record.statusCode === 'number' ? record.statusCode : undefined;
+  const code = isApiErrorCode(record.code) ? record.code : undefined;
+  const errors = Array.isArray(record.errors) ? record.errors : [];
+  const details = isRecord(record.details) ? record.details : undefined;
+
+  logger.error(message, {
+    stack,
     path: req.path,
     method: req.method,
     ip: req.ip,
@@ -17,21 +54,21 @@ export const errorHandler = (
   });
 
   // Our custom errors
-  if (err.statusCode) {
-    return sendError(res, err.message, err.statusCode, {
-      code: err.code,
-      errors: err.errors || [],
-      details: err.details,
+  if (statusCode) {
+    return sendError(res, message, statusCode, {
+      code,
+      errors,
+      details,
     });
   }
 
   // Prisma errors
-  if (err.code === 'P2002') {
+  if (record.code === 'P2002') {
     return sendError(res, 'A record with this value already exists', 409, {
       code: 'CONFLICT',
     });
   }
-  if (err.code === 'P2025') {
+  if (record.code === 'P2025') {
     return sendError(res, 'Record not found', 404, { code: 'NOT_FOUND' });
   }
 
@@ -49,10 +86,10 @@ export const errorHandler = (
   }
 
   // Default
-  const statusCode = 500;
-  const message = process.env.NODE_ENV === 'production'
+  const errorStatus = 500;
+  const errorMessage = process.env.NODE_ENV === 'production'
     ? 'Internal server error'
-    : err.message;
+    : message;
 
-  return sendError(res, message, statusCode, { code: 'INTERNAL' });
+  return sendError(res, errorMessage, errorStatus, { code: 'INTERNAL' });
 };

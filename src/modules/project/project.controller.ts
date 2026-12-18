@@ -2,7 +2,7 @@ import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { Request, Response } from 'express';
 import { sendSuccess, sendCreated, sendNoContent } from '../../shared/utils/response';
 import * as projectService from './project.service';
-import { CreateProjectDto, UpdateProjectDto } from './project.dto';
+import { CreateProjectDto, ProjectListDto, UpdateProjectDto } from './project.dto';
 
 const getParam = (param: string | string[]): string => {
   if (Array.isArray(param)) {
@@ -31,15 +31,15 @@ export const getProjectById = asyncHandler(async (req: Request, res: Response) =
 export const listProjects = asyncHandler(async (req: Request, res: Response) => {
   const organizationId = getParam(req.params.organizationId);
   const userId = req.user!.userId;
-  const { page, limit, status, search, sort, order } = req.query;
+  const { page, limit, status, search, sort, order } = req.query as unknown as ProjectListDto;
 
   const result = await projectService.listProjects(organizationId, userId, {
-    page: page ? parseInt(page as string) : 1,
-    limit: limit ? parseInt(limit as string) : 10,
-    status: status as any,
-    search: search as string,
-    sort: sort as string,
-    order: order as 'asc' | 'desc',
+    page,
+    limit,
+    status,
+    search,
+    sort,
+    order,
   });
 
   sendSuccess(res, result, 'Projects retrieved successfully');

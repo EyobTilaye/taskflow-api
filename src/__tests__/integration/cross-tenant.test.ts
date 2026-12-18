@@ -8,7 +8,9 @@ import {
   createProject,
   createTask,
   registerAndLogin,
+  requestWithMethod,
   TestUser,
+  type HttpMethod,
 } from './helpers';
 
 /**
@@ -71,7 +73,7 @@ describe('cross-tenant isolation', () => {
   const asAlice = (req: request.Test) => req.set('authorization', `Bearer ${alice.token}`);
 
   it('denies all organization routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/organizations/${orgA}`],
       ['put', `/api/v1/organizations/${orgA}`, { description: 'stolen' }],
       ['delete', `/api/v1/organizations/${orgA}`],
@@ -83,7 +85,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
@@ -91,7 +93,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('denies all project routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/organizations/${orgA}/projects`],
       ['post', `/api/v1/organizations/${orgA}/projects`, { name: 'intruder project' }],
       ['get', `/api/v1/organizations/${orgA}/projects/stats`],
@@ -104,14 +106,14 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
     }
   });
 
   it('denies all task routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/projects/${projectA}/tasks`],
       ['post', `/api/v1/projects/${projectA}/tasks`, { title: 'intruder task' }],
       ['get', `/api/v1/tasks/${taskA}`],
@@ -120,14 +122,14 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
     }
   });
 
   it('denies all comment routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/tasks/${taskA}/comments`],
       ['post', `/api/v1/tasks/${taskA}/comments`, { content: 'intruder comment' }],
       ['patch', `/api/v1/comments/${commentA}`, { content: 'stolen' }],
@@ -135,7 +137,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
@@ -143,7 +145,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('denies all label routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/organizations/${orgA}/labels`],
       ['post', `/api/v1/organizations/${orgA}/labels`, { name: 'intruder label' }],
       ['patch', `/api/v1/labels/${labelA}`, { name: 'stolen' }],
@@ -153,7 +155,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
@@ -166,7 +168,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('denies all webhook routes to a non-member with 404', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       ['get', `/api/v1/organizations/${orgA}/webhooks`],
       [
         'post',
@@ -187,7 +189,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
@@ -195,7 +197,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('does not resolve a foreign webhook id through the caller’s own organization', async () => {
-    const cases: Array<[string, string, unknown?]> = [
+    const cases: Array<[HttpMethod, string, unknown?]> = [
       [
         'patch',
         `/api/v1/organizations/${orgB}/webhooks/${webhookA}`,
@@ -208,7 +210,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path, body] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asBob(body ? req.send(body) : req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);
@@ -226,7 +228,7 @@ describe('cross-tenant isolation', () => {
   });
 
   it('denies Org B resources to an Org A user (reverse direction)', async () => {
-    const cases: Array<[string, string]> = [
+    const cases: Array<[HttpMethod, string]> = [
       ['get', `/api/v1/organizations/${orgB}`],
       ['get', `/api/v1/organizations/${orgB}/projects`],
       ['get', `/api/v1/projects/${projectB}`],
@@ -237,7 +239,7 @@ describe('cross-tenant isolation', () => {
     ];
 
     for (const [method, path] of cases) {
-      const req = (request(app) as any)[method](path);
+      const req = requestWithMethod(method, path);
       const res = await asAlice(req);
       expect(res.status, `${method.toUpperCase()} ${path}`).toBe(404);
       expect(res.body.success).toBe(false);

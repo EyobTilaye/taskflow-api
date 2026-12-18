@@ -8,12 +8,12 @@ import { AuthorizationError, BadRequestError, ConflictError, NotFoundError } fro
 import { logger } from "../../shared/utils/logger/logger";
 import slugify from "slugify";
 import * as userRepository from "../user/user.repository"
-import { MembershipRole } from "@prisma/client";
+import { MembershipRole, Organization } from "@prisma/client";
 
 
 //helper functions
-const excludeSensitiveData = (org: any): OrganizationResponse => {
-  const { deletedAt, ...safeOrg } = org;
+const excludeSensitiveData = (org: Organization): OrganizationResponse => {
+  const { deletedAt: _deletedAt, ...safeOrg } = org;
   return safeOrg;
 };
 
@@ -52,7 +52,9 @@ export const createOrganization = async(userId: string, data: createOrganization
 
 };
 
-export const getOrganizationById = async (id: string): Promise<any> => {
+type OrganizationWithMemberships = NonNullable<Awaited<ReturnType<typeof repository.findById>>>;
+
+export const getOrganizationById = async (id: string): Promise<OrganizationWithMemberships> => {
   const organization = await repository.findById(id);
   if (!organization || organization.deletedAt) {
     throw new NotFoundError("Organization");
@@ -79,7 +81,7 @@ export const updateOrganization = async(id: string, userId: string, data: Update
       if (existing && existing.id !== id) {
         throw new ConflictError('Organization with this name already exists');
       }
-      data = { ...data, slug: newSlug } as any;
+      data = { ...data, slug: newSlug };
     }
   }
 

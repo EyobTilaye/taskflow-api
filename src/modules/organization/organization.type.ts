@@ -21,6 +21,7 @@ export interface createOrganizationInput{
 export interface UpdateOrganizationInput{
   id?: string,
   name?: string,
+  slug?: string,
   description?: string,
   logoUrl?: string,
   createdAt?: Date,
@@ -30,14 +31,14 @@ export interface UpdateOrganizationInput{
 
 
 export interface OrganizationResponse {
-  id: string;                   
-  name: string;                
-  slug: string;                 
-  description: string | null;  
-  logoUrl: string | null;       
-  role: MembershipRole;         
-  createdAt: Date;             
-  updatedAt: Date;       
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  role?: MembershipRole;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 

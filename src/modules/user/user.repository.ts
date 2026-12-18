@@ -40,7 +40,7 @@ export const update = async (
     isVerified?: boolean;
   }
 ): Promise<User> => {
-  const updateData: any = {};
+  const updateData: Prisma.UserUpdateInput = {};
   
   if (data.name !== undefined) updateData.name = data.name;
   if (data.email !== undefined) updateData.email = data.email;
