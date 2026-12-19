@@ -90,8 +90,10 @@ get 403 from `requirePermission`.
 permissions.
 
 **Consequences:** One source of truth and testable rules; coarse-grained (no
-per-resource ownership beyond explicit author checks). Known debt:
-`project.service.ts` still hardcodes role arrays.
+per-resource ownership beyond explicit author checks). Hierarchical rules
+(owner role is immutable; only the owner may promote someone to ADMIN or remove
+an ADMIN) remain explicit documented checks in `organization.service.ts`, since
+`can()` answers only flat role→permission queries.
 
 ---
 

@@ -9,12 +9,30 @@ import { logger } from "../../shared/utils/logger/logger";
 import slugify from "slugify";
 import * as userRepository from "../user/user.repository"
 import { MembershipRole, Organization } from "@prisma/client";
+import { PERMISSIONS, can, type Permission } from "../../shared/auth/permissions";
 
 
 //helper functions
 const excludeSensitiveData = (org: Organization): OrganizationResponse => {
   const { deletedAt: _deletedAt, ...safeOrg } = org;
   return safeOrg;
+};
+
+/**
+ * Central RBAC for organization and member actions: membership plus the
+ * permission matrix. Returns the actor's role so hierarchy rules that a flat
+ * permission map cannot express (owner role is immutable; only the owner may
+ * promote to or remove an ADMIN) stay explicit at the call site.
+ */
+const authorizeOrganization = (
+  membership: { role: MembershipRole } | null | undefined,
+  permission: Permission,
+  message: string,
+): MembershipRole => {
+  if (!membership || !can(membership.role, permission)) {
+    throw new AuthorizationError(message);
+  }
+  return membership.role;
 };
 
 
@@ -70,9 +88,11 @@ export const updateOrganization = async(id: string, userId: string, data: Update
   }
 
   const membership = await repository.getUserRole(userId,id);
-  if(!membership || !['OWNER','ADMIN'].includes(membership.role)){
-    throw new AuthorizationError("You dont have permission to update this organization");
-  }
+  authorizeOrganization(
+    membership,
+    PERMISSIONS.ORG_UPDATE,
+    "You dont have permission to update this organization",
+  );
    // If name is being updated, check slug
   if (data.name) {
     const newSlug = slugify(data.name, { lower: true, strict: true });
@@ -100,9 +120,11 @@ export const deleteOrganization = async (id: string, userId: string): Promise<vo
   }
 
   const membership = await repository.getUserRole(userId, id);
-  if (!membership || membership.role !== 'OWNER') {
-    throw new AuthorizationError("Only the owner can delete this organization");
-  }
+  authorizeOrganization(
+    membership,
+    PERMISSIONS.ORG_DELETE,
+    "Only the owner can delete this organization",
+  );
 
   await repository.update(id, { deletedAt: new Date() });
   await invalidateOrganizationMemberships(id);
@@ -128,9 +150,11 @@ export const inviteMember = async (
 
   // Check if inviter has permission
   const inviterMembership = await repository.getUserRole(inviterId, organizationId);
-  if (!inviterMembership || !['OWNER', 'ADMIN'].includes(inviterMembership.role)) {
-    throw new AuthorizationError("You don't have permission to invite members");
-  }
+  authorizeOrganization(
+    inviterMembership,
+    PERMISSIONS.MEMBER_INVITE,
+    "You don't have permission to invite members",
+  );
 
   // Find user by email
   const user = await userRepository.findByEmail(data.email);
@@ -201,9 +225,11 @@ export const updateMemberRole = async (
   }
 
   const adminMembership = await repository.getUserRole(adminId, organizationId);
-  if (!adminMembership || !['OWNER', 'ADMIN'].includes(adminMembership.role)) {
-    throw new AuthorizationError("You don't have permission to update member roles");
-  }
+  const adminRole = authorizeOrganization(
+    adminMembership,
+    PERMISSIONS.MEMBER_ROLE_UPDATE,
+    "You don't have permission to update member roles",
+  );
 
   const targetMembership = await repository.getUserRole(userId, organizationId);
   if (!targetMembership) {
@@ -220,7 +246,9 @@ export const updateMemberRole = async (
     throw new BadRequestError("Invalid role");
   }
 
-  if (roleEnum === MembershipRole.ADMIN && adminMembership.role !== MembershipRole.OWNER) {
+  // Hierarchy rule a flat permission map cannot express: only the owner may
+  // promote another member to ADMIN.
+  if (roleEnum === MembershipRole.ADMIN && adminRole !== MembershipRole.OWNER) {
     throw new AuthorizationError("Only the owner can make someone an admin");
   }
 
@@ -257,9 +285,11 @@ export const removeMember = async (
 
   // Check if admin has permission
   const adminMembership = await repository.getUserRole(adminId, organizationId);
-  if (!adminMembership || !['OWNER', 'ADMIN'].includes(adminMembership.role)) {
-    throw new AuthorizationError("You don't have permission to remove members");
-  }
+  const adminRole = authorizeOrganization(
+    adminMembership,
+    PERMISSIONS.MEMBER_REMOVE,
+    "You don't have permission to remove members",
+  );
 
   // Check if target user is a member
   const targetMembership = await repository.getUserRole(userId, organizationId);
@@ -268,12 +298,12 @@ export const removeMember = async (
   }
 
   // Cannot remove owner
-  if (targetMembership.role === 'OWNER') {
+  if (targetMembership.role === MembershipRole.OWNER) {
     throw new AuthorizationError("Cannot remove the organization owner");
   }
 
-  // Admin cannot remove another admin (only owner can)
-  if (targetMembership.role === 'ADMIN' && adminMembership.role !== 'OWNER') {
+  // Hierarchy rule: only the owner can remove an admin.
+  if (targetMembership.role === MembershipRole.ADMIN && adminRole !== MembershipRole.OWNER) {
     throw new AuthorizationError("Only the owner can remove an admin");
   }
 

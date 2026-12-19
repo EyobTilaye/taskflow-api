@@ -7,6 +7,7 @@ import { CommentListParams, CommentResponse } from './comment.type';
 import { CreateCommentDto, UpdateCommentDto } from './comment.dto';
 import type { RecordActivityInput } from '../activity/activity.types';
 import { AuthorizationError, NotFoundError } from '../../shared/types/errors';
+import { PERMISSIONS, can } from '../../shared/auth/permissions';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
 import { logger } from '../../shared/utils/logger/logger';
@@ -15,8 +16,6 @@ interface CommentActor {
   userId: string;
   role: MembershipRole;
 }
-
-const MODERATOR_ROLES: readonly MembershipRole[] = [MembershipRole.OWNER, MembershipRole.ADMIN];
 
 const COMMENT_ENTITY_TYPE: RecordActivityInput['entityType'] = 'comment';
 
@@ -37,12 +36,14 @@ const toCommentResponse = (comment: CommentRecord): CommentResponse => {
 };
 
 /**
- * Author owns their comment; OWNER/ADMIN may moderate any comment in the org.
- * Membership is already resolved by the tenant middleware before this runs.
+ * Author owns their comment; anyone with COMMENT_MODERATE (OWNER/ADMIN) may
+ * moderate any comment in the org. Membership is already resolved by the
+ * tenant middleware before this runs; the permission map is the single source
+ * of truth for the role matrix.
  */
 const assertCanModify = (comment: { authorId: string }, actor: CommentActor): void => {
   if (comment.authorId === actor.userId) return;
-  if (!MODERATOR_ROLES.includes(actor.role)) {
+  if (!can(actor.role, PERMISSIONS.COMMENT_MODERATE)) {
     throw new AuthorizationError('You do not have permission to modify this comment');
   }
 };
