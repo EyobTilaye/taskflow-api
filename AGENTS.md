@@ -128,8 +128,6 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 
 ## Known debt — do not "fix" silently
 
-- Status-transition / permission checks run outside the OCC transaction
-  (TOCTOU window).
 - Cache invalidation is best-effort: a failed Redis delete can serve a stale
   membership until its 60s TTL, and read-after-invalidate can briefly
   repopulate a stale value.

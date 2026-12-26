@@ -60,8 +60,12 @@ const assertStatusTransition = (current: TaskStatus, next: TaskStatus) => {
   }
 };
 
-const assertAssigneeIsMember = async (organizationId: string, assigneeId: string) => {
-  const membership = await organizationRepository.getUserRole(assigneeId, organizationId);
+const assertAssigneeIsMember = async (
+  organizationId: string,
+  assigneeId: string,
+  db: Parameters<typeof organizationRepository.getUserRole>[2] = prisma,
+) => {
+  const membership = await organizationRepository.getUserRole(assigneeId, organizationId, db);
   if (!membership) {
     throw new BadRequestError('Assignee must be a member of the organization');
   }
@@ -193,33 +197,43 @@ export const updateTask = async (
   actor: { userId: string; role: MembershipRole },
   data: UpdateTaskInput,
 ): Promise<TaskResponse> => {
-  const task = await repository.findByIdWithProject(taskId);
-  if (!task || !task.project || task.project.deletedAt) {
-    throw new NotFoundError('Task');
-  }
-
-  if (data.assigneeId !== undefined && data.assigneeId !== task.assigneeId) {
-    if (!can(actor.role, PERMISSIONS.TASK_ASSIGN)) {
-      throw new AuthorizationError('You do not have permission to assign tasks');
+  const result = await prisma.$transaction(async (tx) => {
+    // Re-read the task, project and actor membership inside the transaction so
+    // authorization, transition checks and the version guard all observe the
+    // same committed state (no TOCTOU window against the middleware snapshot).
+    const task = await repository.findByIdWithProject(taskId, tx);
+    if (!task || !task.project || task.project.deletedAt) {
+      throw new NotFoundError('Task');
     }
-    if (data.assigneeId !== null) {
-      await assertAssigneeIsMember(task.project.organizationId, data.assigneeId);
+
+    const organizationId = task.project.organizationId;
+    const membership = await organizationRepository.getUserRole(actor.userId, organizationId, tx);
+    if (!membership) {
+      // Removed mid-flight: same 404 as a foreign/missing resource.
+      throw new NotFoundError('Task');
     }
-  }
+    if (!can(membership.role, PERMISSIONS.TASK_UPDATE)) {
+      throw new AuthorizationError('You do not have permission to perform this action');
+    }
 
-  if (data.status !== undefined) {
-    assertStatusTransition(task.status, data.status);
-  }
+    if (data.assigneeId !== undefined && data.assigneeId !== task.assigneeId) {
+      if (!can(membership.role, PERMISSIONS.TASK_ASSIGN)) {
+        throw new AuthorizationError('You do not have permission to assign tasks');
+      }
+      if (data.assigneeId !== null) {
+        await assertAssigneeIsMember(organizationId, data.assigneeId, tx);
+      }
+    }
 
-  const { version: expectedVersion, ...patch } = data;
-  const organizationId = task.project.organizationId;
-  const movedToDone = task.status !== TaskStatus.DONE && data.status === TaskStatus.DONE;
-  const entries = buildActivityEntries(task, patch);
+    if (data.status !== undefined) {
+      assertStatusTransition(task.status, data.status);
+    }
 
-  // Permission and transition checks happen above; inside the transaction the
-  // conditional update and the audit rows commit or roll back together.
-  const updated = await prisma.$transaction(async (tx) => {
-    const row = await repository.updateWithVersion(tx, taskId, expectedVersion, patch);
+    const { version: expectedVersion, ...patch } = data;
+    const movedToDone = task.status !== TaskStatus.DONE && data.status === TaskStatus.DONE;
+    const entries = buildActivityEntries(task, patch);
+
+    const updated = await repository.updateWithVersion(tx, taskId, expectedVersion, patch);
     for (const entry of entries) {
       await activityRepository.record(tx, {
         organizationId,
@@ -230,24 +244,26 @@ export const updateTask = async (
         metadata: entry.metadata,
       });
     }
-    return row;
+
+    return { updated, organizationId, projectId: task.projectId, movedToDone };
   });
 
-  logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(patch) });
+  const { updated, organizationId, projectId, movedToDone } = result;
+  logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(data) });
 
   // After commit only: an enqueue failure must not roll back a successful update.
   if (movedToDone) {
     await enqueueTaskDoneWebhook({
       organizationId,
-      projectId: task.projectId,
+      projectId,
       taskId,
       title: updated.title,
       actorId: actor.userId,
     });
   }
 
-  await invalidateProjectMetrics(task.projectId);
-  await enqueueProjectMetrics(task.projectId);
+  await invalidateProjectMetrics(projectId);
+  await enqueueProjectMetrics(projectId);
 
   return toTaskResponse(updated);
 };

@@ -135,7 +135,8 @@ last-write-wins, ETags.
 
 **Consequences:** No locks held and reads scale; clients must retry on 409. A
 re-read is needed to report `currentVersion`. Status/permission checks run
-outside the transaction (small TOCTOU window).
+outside the transaction (small TOCTOU window); later closed for task updates
+in #22.
 
 ---
 
@@ -291,3 +292,23 @@ plaintext token is recoverable from the database. Requires a configured mail
 provider in production (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`) and a
 running worker for the maintenance schedule. Users can request a new link if
 delivery failed.
+
+---
+
+## 22. Task update re-checks authorization and transitions inside the OCC transaction
+
+**Decision:** `task.service.ts#updateTask` re-reads the task + project, the
+actor's current membership/role, assignee membership, and the status transition
+inside the same `prisma.$transaction` as `updateWithVersion` and the audit
+writes. The middleware-resolved membership is treated as a routing snapshot
+only; removed members get 404 (foreign/missing), and freshly downgraded roles
+get 403 before any write.
+
+**Alternatives:** Keep pre-transaction guards and rely on the version guard
+only (leaves role revocation / stale-transition windows), serialize with table
+locks, repeat all checks in controllers.
+
+**Consequences:** A concurrent membership removal, role downgrade, or status
+change cannot slip through a stale request snapshot, and a stale version still
+returns 409 with no audit row. Adds a few indexed reads per update inside the
+transaction, which is small compared with the safety guarantee.
