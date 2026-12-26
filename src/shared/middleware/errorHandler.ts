@@ -11,6 +11,7 @@ const API_ERROR_CODES: readonly ApiErrorCode[] = [
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',
+  'SERVICE_UNAVAILABLE',
   'INTERNAL',
   'UNAUTHORIZED',
 ];

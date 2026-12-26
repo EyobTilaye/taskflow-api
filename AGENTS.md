@@ -130,8 +130,6 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 
 - Status-transition / permission checks run outside the OCC transaction
   (TOCTOU window).
-- Rate limiting is in-memory (single-instance); Redis backs the cache and
-  queues, not rate limiting.
 - Cache invalidation is best-effort: a failed Redis delete can serve a stale
   membership until its 60s TTL, and read-after-invalidate can briefly
   repopulate a stale value.

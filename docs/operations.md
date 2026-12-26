@@ -12,7 +12,7 @@ the full env-var reference, start with
 | API | `npm run dev` (or `node dist/server.js`) | HTTP, auth, cache reads, job producers |
 | Worker | `npm run worker` (or `node dist/worker.js`) | Consumes `emails`, `webhooks`, `project-metrics` |
 | PostgreSQL 17 | `docker compose up -d postgres` | Source of truth (`DATABASE_URL`) |
-| Redis 7 | `docker compose up -d redis` | Membership/metrics cache + BullMQ backend |
+| Redis 7 | `docker compose up -d redis` | Membership/metrics cache, rate-limit counters, and BullMQ backend |
 
 The API process **never** starts BullMQ workers; run one worker process per
 queue (or one process for all queues, which is the current default). In Compose
@@ -48,7 +48,7 @@ without Redis still runs the rest of the suite.
 | `PG_STATEMENT_TIMEOUT_MS` | `15000` | Postgres statement timeout. |
 | `DATABASE_SSL_MODE` | — | Optional `disable` / `require` / `verify-full`; otherwise `DATABASE_URL` `sslmode`. |
 | `SHUTDOWN_TIMEOUT_MS` | `15000` | Graceful drain budget for SIGTERM/SIGINT on API and worker. |
-| `RATE_LIMIT_STORE` | `memory` | Production requires `redis`; memory is dev/test only. |
+| `RATE_LIMIT_STORE` | `memory` | Production requires `redis`; memory is dev/test only. Redis errors reject rate-limited requests with `503 SERVICE_UNAVAILABLE` (fail-closed). |
 | `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key. |
 
 Every value is read through `src/config/env.ts`; never add `process.env`
@@ -86,6 +86,17 @@ database.
   from the container command.
 - In Compose, the `worker` service runs the compiled `dist/worker.js` from the
   production image (its HTTP healthcheck is disabled).
+
+## Rate limiting
+
+- `memory` is for dev/test only. `RATE_LIMIT_STORE=redis` stores counters in
+  Redis using atomic Lua increment+expiry with separate key prefixes per
+  limiter bucket (login, register, refresh, email, write).
+- Two API instances share counters and limits. Redis unavailability logs a
+  warning and fails closed with `503` / `code: SERVICE_UNAVAILABLE`; readiness
+  independently reports Redis `down`.
+- Test overrides (`RATE_LIMIT_LOGIN_MAX`, etc.) are read per request and still
+  apply with either store.
 
 ## Membership cache
 

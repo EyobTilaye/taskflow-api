@@ -48,7 +48,7 @@ npm run dev
 | `MAIL_API_KEY` | — | Provider secret; required when `MAIL_PROVIDER` is not `console` (SES format `accessKeyId:secretAccessKey:region`). |
 | `CORS_ORIGIN` | `http://localhost:3000` | Single allowed origin. |
 | `BCRYPT_SALT_ROUNDS` | `12` | Higher = slower login and tests. |
-| `RATE_LIMIT_STORE` | `memory` | `memory` for dev/test; production requires `redis`. |
+| `RATE_LIMIT_STORE` | `memory` | `memory` for dev/test; production requires `redis` (shared counters, fail-closed `503 SERVICE_UNAVAILABLE` on Redis errors). |
 | `RATE_LIMIT_WINDOW_MS` | `900000` | 15 minutes. |
 | `RATE_LIMIT_LOGIN_MAX` | `5` | Per window. |
 | `RATE_LIMIT_REGISTER_MAX` | `3` | Per window. |
