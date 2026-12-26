@@ -3,21 +3,34 @@ import { config } from '../config/env';
 import { QUEUE_NAMES } from '../lib/queue';
 import { createBullConnection } from '../lib/redis';
 import { mailer } from '../shared/mailer/mailer';
+import {
+  inviteMessage,
+  passwordResetMessage,
+  verifyEmailMessage,
+} from '../shared/mailer/templates';
 import { logger } from '../shared/utils/logger/logger';
-import { InviteEmailJob } from './email.job';
+import { InviteEmailJob, PasswordResetJob, VerifyEmailJob } from './email.job';
 
 export const processEmailJob = async (job: Job): Promise<void> => {
-  if (job.name !== 'invite') {
-    logger.warn('Unknown email job', { name: job.name });
-    return;
+  switch (job.name) {
+    case 'invite': {
+      const data = job.data as InviteEmailJob;
+      await mailer.send(inviteMessage(data.to, data.organizationName, data.role));
+      return;
+    }
+    case 'verify-email': {
+      const data = job.data as VerifyEmailJob;
+      await mailer.send(verifyEmailMessage(data.to, data.token));
+      return;
+    }
+    case 'password-reset': {
+      const data = job.data as PasswordResetJob;
+      await mailer.send(passwordResetMessage(data.to, data.token));
+      return;
+    }
+    default:
+      logger.warn('Unknown email job', { name: job.name });
   }
-
-  const data = job.data as InviteEmailJob;
-  await mailer.send({
-    to: data.to,
-    subject: `You were added to ${data.organizationName}`,
-    text: `You now have the ${data.role} role in ${data.organizationName}.`,
-  });
 };
 
 export const createEmailWorker = (): Worker =>

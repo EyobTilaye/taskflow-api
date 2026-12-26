@@ -1,4 +1,7 @@
-import { logger } from '../utils/logger/logger';
+import { config } from '../../config/env';
+import { ConsoleMailer } from './providers/console';
+import { ResendMailer } from './providers/resend';
+import { SesMailer } from './providers/ses';
 
 export interface MailMessage {
   to: string;
@@ -11,17 +14,21 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>;
 }
 
-/**
- * Development transport. Replace with a real provider (Resend/SES/SMTP)
- * behind this interface without touching the queue or services.
- */
-class ConsoleMailer implements Mailer {
-  async send(message: MailMessage): Promise<void> {
-    logger.info('mail.sent (console transport)', {
-      to: message.to,
-      subject: message.subject,
-    });
+const createMailer = (): Mailer => {
+  if (config.mail.provider === 'console') {
+    if (config.env === 'production') {
+      throw new Error('Console mail transport is not allowed in production');
+    }
+    return new ConsoleMailer();
   }
-}
 
-export const mailer: Mailer = new ConsoleMailer();
+  if (!config.mail.apiKey || !config.mail.from) {
+    throw new Error('MAIL_API_KEY and MAIL_FROM are required for the configured mail provider');
+  }
+
+  return config.mail.provider === 'resend'
+    ? new ResendMailer(config.mail.apiKey, config.mail.from)
+    : new SesMailer(config.mail.apiKey, config.mail.from);
+};
+
+export const mailer: Mailer = createMailer();

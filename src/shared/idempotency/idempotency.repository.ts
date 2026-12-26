@@ -23,3 +23,11 @@ export const save = async (data: {
 }) => {
   return prisma.idempotencyKey.create({ data });
 };
+
+/** Maintenance cleanup: drop idempotency rows past expiry + retention. */
+export const deleteExpired = async (cutoff: Date): Promise<number> => {
+  const result = await prisma.idempotencyKey.deleteMany({
+    where: { expiresAt: { lt: cutoff } },
+  });
+  return result.count;
+};

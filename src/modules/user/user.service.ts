@@ -5,6 +5,7 @@ import * as userRepository from './user.repository';
 import { CreateUserInput, UpdateUserInput, UserResponse } from './user.types';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
+import { sendVerificationEmail } from '../auth/auth.service';
 
 
 const SALT_ROUNDS = 12;
@@ -55,14 +56,25 @@ export const registerUser = async (data: CreateUserInput): Promise<UserResponse>
     password: hashedPassword,
   });
 
-  // 5. Log the event
+  // 5. Send the verification link best-effort: mail/queue outages must never
+  // fail account creation; the user can request another link later.
+  try {
+    await sendVerificationEmail(user);
+  } catch (error) {
+    logger.warn('Failed to send verification email after registration', {
+      userId: user.id,
+      message: (error as Error).message,
+    });
+  }
+
+  // 6. Log the event
   logger.info(`User registered: ${user.email}`, {
     userId: user.id,
     email: user.email,
     name: user.name,
   });
 
-  // 6. Return safe user data (exclude password)
+  // 7. Return safe user data (exclude password)
   return toUserResponse(user);
 };
 
@@ -119,6 +131,8 @@ export const updateUser = async (
         throw new ConflictError('Email already taken');
       }
       updateData.email = normalizedEmail;
+      // A new address is unverified until the new mailbox confirms its link.
+      updateData.isVerified = false;
     }
   }
 
@@ -139,14 +153,26 @@ export const updateUser = async (
   // 4. Update user in database
   const updatedUser = await userRepository.update(id, updateData);
 
-  // 5. Log the event
+  // 5. A changed email address needs a fresh verification link (best-effort).
+  if (updateData.email !== undefined) {
+    try {
+      await sendVerificationEmail(updatedUser);
+    } catch (error) {
+      logger.warn('Failed to send verification email after email change', {
+        userId: updatedUser.id,
+        message: (error as Error).message,
+      });
+    }
+  }
+
+  // 6. Log the event
   logger.info(`User updated: ${updatedUser.email}`, {
     userId: updatedUser.id,
     email: updatedUser.email,
     changes: Object.keys(updateData),
   });
 
-  // 6. Return safe user data
+  // 7. Return safe user data
   return toUserResponse(updatedUser);
 };
 
@@ -167,33 +193,6 @@ export const deleteUser = async (id: string): Promise<void> => {
     email: user.email,
   });
 };
-
-export const verifyEmail = async (id: string): Promise<UserResponse> => {
-  // 1. Check if user exists
-  const user = await userRepository.findById(id);
-  if (!user) {
-    throw new NotFoundError('User');
-  }
-
-  // 2. Check if already verified
-  if (user.isVerified) {
-    throw new BadRequestError('Email already verified');
-  }
-
-  // 3. Update user as verified
-  const verifiedUser = await userRepository.verifyEmail(id);
-
-  // 4. Log the event
-  logger.info(`Email verified: ${verifiedUser.email}`, {
-    userId: verifiedUser.id,
-    email: verifiedUser.email,
-  });
-
-  // 5. Return safe user data
-  return toUserResponse(verifiedUser);
-};
-
-
 
 export const updateAvatar = async (
   id: string, 

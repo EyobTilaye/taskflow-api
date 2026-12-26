@@ -34,6 +34,7 @@ export interface UpdateUserInput {
   name?: string;
   email?: string;
   avatar?: string | null;
+  isVerified?: boolean;
 }
 
 

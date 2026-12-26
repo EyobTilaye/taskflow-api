@@ -104,17 +104,25 @@ database.
 
 | Queue | Producer | Job | Retry |
 | --- | --- | --- | --- |
-| `emails` | `POST /organizations/:id/members` | `invite` | 3 attempts, exponential 1s |
+| `emails` | Registration, email change, resend, forgot-password, `POST /organizations/:id/members` | `verify-email`, `password-reset`, `invite` | 3 attempts, exponential 1s |
 | `webhooks` | `PATCH /tasks/:id` transitioning to `DONE` | `task.done` | `WEBHOOK_MAX_ATTEMPTS`, exponential 1s |
 | `project-metrics` | Task create/update/delete | `recalculate` (deduped by project id) | 3 attempts, exponential 1s |
+| `maintenance` | Worker startup scheduler (`0 * * * *`) | `cleanup` | 3 attempts, exponential 1s |
 
 - Producers enqueue **after commit** and swallow errors: a queue outage must not
   roll back the mutation. Failures are logged as `Failed to enqueue ...`.
 - Worker events are logged as `Job completed` / `Job failed` (queue, job id,
   message). Completed jobs are trimmed (100), failed jobs kept (500).
-- The mailer is a console transport in Phase 3: `mail.sent (console transport)`
-  appears in the worker log. Swap the `Mailer` implementation for a real
-  provider without touching queues or services.
+- Mail is sent through a provider adapter selected by `MAIL_PROVIDER`:
+  `resend` or `ses` (with `MAIL_FROM` + `MAIL_API_KEY`) in production, and the
+  console transport only in dev/test. Console logs contain only recipient and
+  subject (`mail.sent (console transport)`), never the body or raw token.
+- Maintenance cleanup runs hourly: deletes expired `auth_tokens` and removes
+  `refresh_tokens`, `idempotency_keys`, and `webhook_deliveries` older than
+  their retention windows (`REFRESH_TOKEN_RETENTION_DAYS`,
+  `IDEMPOTENCY_RETENTION_DAYS`, `WEBHOOK_DELIVERY_RETENTION_DAYS`).
+- Auth tokens are stored hashed and consumed atomically once; password reset
+  revokes every refresh token for the user.
 
 ## Webhooks
 

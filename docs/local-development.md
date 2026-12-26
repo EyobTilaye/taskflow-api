@@ -41,7 +41,11 @@ npm run dev
 | `JWT_REFRESH_SECRET` | — | Required in production: 32+ chars, not a placeholder, and different from access. |
 | `JWT_ACCESS_EXPIRY` | `15m` | Access-token lifetime. |
 | `JWT_REFRESH_EXPIRY` | `7d` | Refresh-token lifetime. |
-| `REQUIRE_EMAIL_VERIFICATION` | `false` | Keep `false` until email delivery exists. |
+| `REQUIRE_EMAIL_VERIFICATION` | `false` | Reject login for unverified accounts when `true`; enable in production once mail is configured. |
+| `APP_BASE_URL` | `http://localhost:4000` | Base URL used to build verification/reset links. |
+| `MAIL_PROVIDER` | `console` | `console` (dev/test only), `resend`, or `ses` (production requires a real provider). |
+| `MAIL_FROM` | — | Sender address; required when `MAIL_PROVIDER` is not `console`. |
+| `MAIL_API_KEY` | — | Provider secret; required when `MAIL_PROVIDER` is not `console` (SES format `accessKeyId:secretAccessKey:region`). |
 | `CORS_ORIGIN` | `http://localhost:3000` | Single allowed origin. |
 | `BCRYPT_SALT_ROUNDS` | `12` | Higher = slower login and tests. |
 | `RATE_LIMIT_STORE` | `memory` | `memory` for dev/test; production requires `redis`. |
@@ -50,6 +54,7 @@ npm run dev
 | `RATE_LIMIT_REGISTER_MAX` | `3` | Per window. |
 | `RATE_LIMIT_REFRESH_MAX` | `30` | Per window. |
 | `RATE_LIMIT_WRITE_MAX` | `120` | Per window. |
+| `RATE_LIMIT_EMAIL_MAX` | `5` | Per window for verification/reset endpoints. |
 | `IDEMPOTENCY_TTL_MS` | `86400000` | 24 hours. |
 | `IDEMPOTENCY_MAX_KEY_LENGTH` | `255` | Max `Idempotency-Key` length. |
 | `REDIS_URL` | `redis://localhost:6379` | Cache + BullMQ connection. |
@@ -61,6 +66,9 @@ npm run dev
 | `WEBHOOK_TIMEOUT_MS` | `5000` | Per-delivery HTTP timeout. |
 | `WEBHOOK_MAX_ATTEMPTS` | `5` | BullMQ attempts for `task.done` deliveries. |
 | `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key (`openssl rand -base64 32`). |
+| `REFRESH_TOKEN_RETENTION_DAYS` | `30` | Keep expired refresh tokens this many days before cleanup. |
+| `IDEMPOTENCY_RETENTION_DAYS` | `2` | Keep expired idempotency keys this many days before cleanup. |
+| `WEBHOOK_DELIVERY_RETENTION_DAYS` | `30` | Keep webhook delivery history this many days. |
 
 New variables must be added to both `.env.example` and `src/config/env.ts`.
 
@@ -69,8 +77,24 @@ ports, durations, booleans and numbers fail in every environment, and the error
 lists only the offending field names (never values, so secrets do not leak).
 `NODE_ENV=production` additionally fails fast when `DATABASE_URL` is missing,
 either JWT secret is missing/short/placeholder/identical, `RATE_LIMIT_STORE` is
-not `redis`, or `WEBHOOK_ENCRYPTION_KEY` is missing or not a valid 32-byte
-base64 key. See `docs/decisions.md` #19.
+not `redis`, `WEBHOOK_ENCRYPTION_KEY` is missing or not a valid 32-byte base64
+key, `MAIL_PROVIDER` is `console`/invalid, or `MAIL_FROM`/`MAIL_API_KEY` are
+missing. See `docs/decisions.md` #19 and #20.
+
+## Auth email flows
+
+- `POST /api/v1/auth/verify-email/request { email }` resends a verification
+  link; `POST /api/v1/auth/verify-email/confirm { token }` verifies the address.
+- `POST /api/v1/auth/forgot-password { email }` sends a reset link;
+  `POST /api/v1/auth/reset-password { token, newPassword }` sets the password
+  and revokes every refresh token.
+- Tokens are single-use, stored only as SHA-256 hashes, and expire after 24h
+  (verify) or 1h (reset). Email changes reset `isVerified` and issue a new link.
+- With `MAIL_PROVIDER=console` (dev/test) `mail.sent (console transport)` is
+  logged without the message body/token. With `QUEUE_ENABLED=false`, email
+  messages are sent directly through the configured mailer.
+- The worker registers an hourly maintenance cleanup for expired auth tokens
+  and retained refresh/idempotency/webhook-delivery rows.
 
 ## Tests
 

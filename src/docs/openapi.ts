@@ -178,6 +178,60 @@ export const openapiDocument = {
         },
       },
     },
+    '/auth/verify-email/request': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request (or resend) an email verification link',
+        description:
+          'Always returns the same generic response so callers cannot probe ' +
+          'which addresses belong to unverified accounts.',
+        requestBody: jsonBody('VerifyEmailRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/verify-email/confirm': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Consume a single-use verification token and verify the email',
+        requestBody: jsonBody('VerifyEmailConfirmRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/forgot-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request a password reset link',
+        description:
+          'Always returns the same generic response so callers cannot probe ' +
+          'which addresses have accounts.',
+        requestBody: jsonBody('ForgotPasswordRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/reset-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Reset the password with a single-use token and revoke all sessions',
+        requestBody: jsonBody('ResetPasswordRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
     '/users/me': {
       get: {
         tags: ['Users'],
@@ -1299,6 +1353,39 @@ export const openapiDocument = {
         required: ['currentPassword', 'newPassword'],
         properties: {
           currentPassword: { type: 'string', minLength: 1 },
+          newPassword: { type: 'string', minLength: 8, maxLength: 100 },
+        },
+      },
+      VerifyEmailRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      VerifyEmailConfirmRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['token'],
+        properties: {
+          token: { type: 'string', minLength: 1 },
+        },
+      },
+      ForgotPasswordRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      ResetPasswordRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['token', 'newPassword'],
+        properties: {
+          token: { type: 'string', minLength: 1 },
           newPassword: { type: 'string', minLength: 8, maxLength: 100 },
         },
       },

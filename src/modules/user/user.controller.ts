@@ -77,29 +77,6 @@ export const deleteUser = asyncHandler(async (req: AuthenticatedRequest, res: Re
 });
 
 /**
- * Verify email
- * POST /api/v1/users/verify-email
- * 
- * Response: { success, data: UserResponse }
- * Requires: Authentication
- */
-export const verifyEmail = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  // 1. Get userId from authenticated request
-  const userId = req.user?.userId;
-
-  if (!userId) {
-    throw new AuthenticationError('Not authenticated');
-  }
-
-  // 2. Call service to verify email
-  const user = await userService.verifyEmail(userId);
-
-  // 3. Send success response
-  sendSuccess(res, user, 'Email verified successfully');
-});
-
-
-/**
  * Update avatar
  * PATCH /api/v1/users/me/avatar
  *

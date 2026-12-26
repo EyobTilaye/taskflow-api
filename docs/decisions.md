@@ -267,3 +267,27 @@ in-flight requests finish on deploy and load balancers stop routing during
 drain. Requires a release job for `prisma migrate deploy` (runtime image omits
 the Prisma CLI) and production env to supply the required secrets/store config.
 Shutdown window is capped by `SHUTDOWN_TIMEOUT_MS`; longer requests are cut off.
+
+---
+
+## 20. Single-use auth tokens and provider-backed email
+
+**Decision:** Email verification and password reset use an `auth_tokens` table
+storing only SHA-256 hashes of random 32-byte tokens, with a type, expiry, and
+single-use `usedAt` consumed via conditional update inside the same transaction
+as the user mutation. Password reset revokes all refresh tokens. Public
+verification/reset requests always return a generic response to prevent account
+enumeration. Mail goes through a `Mailer` interface (`console` outside
+production only; `resend` or `ses` with `MAIL_API_KEY` in production). Raw
+tokens transiently exist in queue job payloads but are never logged. An hourly
+BullMQ maintenance job deletes expired auth tokens and old refresh tokens,
+idempotency keys, and webhook deliveries per retention settings.
+
+**Alternatives:** Verification codes stored in plaintext, session-only email
+verification, SMTP transport, unbounded expired-token tables.
+
+**Consequences:** Links are single-use, expire, and survive queue retries; no
+plaintext token is recoverable from the database. Requires a configured mail
+provider in production (`MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_API_KEY`) and a
+running worker for the maintenance schedule. Users can request a new link if
+delivery failed.

@@ -84,3 +84,11 @@ export const updateDelivery = async (
     deliveredAt?: Date | null;
   },
 ) => prisma.webhookDelivery.update({ where: { id }, data });
+
+/** Maintenance cleanup: drop delivery history past the retention window. */
+export const deleteDeliveriesBefore = async (cutoff: Date): Promise<number> => {
+  const result = await prisma.webhookDelivery.deleteMany({
+    where: { createdAt: { lt: cutoff } },
+  });
+  return result.count;
+};

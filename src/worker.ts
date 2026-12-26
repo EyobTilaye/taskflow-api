@@ -2,6 +2,8 @@ import { Worker } from 'bullmq';
 import { config } from './config/env';
 import { createEmailWorker } from './jobs/email.worker';
 import { createMetricsWorker } from './jobs/metrics.worker';
+import { createMaintenanceWorker } from './jobs/maintenance.worker';
+import { scheduleMaintenance } from './jobs/maintenance.job';
 import { createWebhookWorker } from './jobs/webhook.worker';
 import { closeQueues } from './lib/queue';
 import { prisma } from './lib/prisma';
@@ -13,7 +15,12 @@ if (!config.queue.enabled) {
   process.exit(0);
 }
 
-const workers: Worker[] = [createEmailWorker(), createWebhookWorker(), createMetricsWorker()];
+const workers: Worker[] = [
+  createEmailWorker(),
+  createWebhookWorker(),
+  createMetricsWorker(),
+  createMaintenanceWorker(),
+];
 
 for (const worker of workers) {
   worker.on('completed', (job) => {
@@ -63,5 +70,7 @@ const shutdown = async (signal: string): Promise<void> => {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+void scheduleMaintenance();
 
 logger.info('Worker started', { workers: workers.map((worker) => worker.name) });

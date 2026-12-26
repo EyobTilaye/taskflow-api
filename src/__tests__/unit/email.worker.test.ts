@@ -37,7 +37,7 @@ describe('email worker', () => {
     const send = vi.spyOn(mailer, 'send').mockResolvedValue();
 
     await processEmailJob({
-      name: 'password-reset',
+      name: 'unknown-email-job',
       data: { to: 'new.member@example.com' },
     } as unknown as Job);
 

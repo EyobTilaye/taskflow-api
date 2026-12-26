@@ -24,19 +24,6 @@ router.get(
 );
 
 /**
- * Verify email
- * POST /api/v1/users/verify-email
- * 
- * Headers: Authorization: Bearer <token>
- * Verifies the authenticated user's email
- */
-router.post(
-  '/verify-email',
-  authenticate,
-  userController.verifyEmail
-);
-
-/**
  * Update current user
  * PATCH /api/v1/users/me
  *

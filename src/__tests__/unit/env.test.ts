@@ -8,6 +8,9 @@ const VALID_PROD_ENV = {
   JWT_REFRESH_SECRET: 'R4tYu8Io2Pa6Sd0Fg3Hj7Kl1ZxC5Vb9N',
   RATE_LIMIT_STORE: 'redis',
   WEBHOOK_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  MAIL_PROVIDER: 'resend',
+  MAIL_FROM: 'TaskFlow <noreply@taskflow.example>',
+  MAIL_API_KEY: 're_123456789',
 };
 
 const captureConfigError = (env: Record<string, string | undefined>): ConfigValidationError => {
@@ -36,6 +39,32 @@ describe('environment config validation', () => {
     expect(config.rateLimit.store).toBe('redis');
     expect(config.webhooks.encryptionKey).toBe(VALID_PROD_ENV.WEBHOOK_ENCRYPTION_KEY);
     expect(config.redis.url).toBe('redis://localhost:6379');
+    expect(config.app.baseUrl).toBe('http://localhost:4000');
+    expect(config.mail.provider).toBe('resend');
+    expect(config.mail.from).toBe('TaskFlow <noreply@taskflow.example>');
+    expect(config.retention.refreshTokenDays).toBe(30);
+    expect(config.retention.idempotencyDays).toBe(2);
+    expect(config.retention.webhookDeliveryDays).toBe(30);
+  });
+
+  it('rejects the console mail transport and missing mail settings in production', () => {
+    const fieldError = (overrides: Record<string, string | undefined>) =>
+      captureConfigError({ ...VALID_PROD_ENV, ...overrides }).fields;
+
+    expect(fieldError({ MAIL_PROVIDER: 'console' })).toContain('MAIL_PROVIDER');
+    expect(fieldError({ MAIL_FROM: undefined })).toContain('MAIL_FROM');
+    expect(fieldError({ MAIL_API_KEY: undefined })).toContain('MAIL_API_KEY');
+    expect(fieldError({ MAIL_API_KEY: '' })).toContain('MAIL_API_KEY');
+  });
+
+  it('allows the console transport outside production', () => {
+    const config = parseConfig({
+      NODE_ENV: 'development',
+      DATABASE_URL: 'postgresql://localhost:5432/taskflow',
+      MAIL_PROVIDER: 'console',
+    });
+    expect(config.mail.provider).toBe('console');
+    expect(config.app.baseUrl).toBe('http://localhost:4000');
   });
 
   it('parses explicit pool, timeout, TLS, log and rate-limit overrides', () => {

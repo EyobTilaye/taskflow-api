@@ -98,6 +98,7 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: intString(3000, 1, 65535),
+    APP_BASE_URL: urlString(['http', 'https'], 'http://localhost:4000'),
     API_VERSION: z.preprocess(
       (value) => (value === undefined || value === '' ? 'v1' : value),
       z.string().regex(/^v\d+$/, 'must look like v1'),
@@ -135,6 +136,7 @@ const envSchema = z
     RATE_LIMIT_REGISTER_MAX: optionalIntString(1, MAX_INT),
     RATE_LIMIT_REFRESH_MAX: optionalIntString(1, MAX_INT),
     RATE_LIMIT_WRITE_MAX: optionalIntString(1, MAX_INT),
+    RATE_LIMIT_EMAIL_MAX: optionalIntString(1, MAX_INT),
 
     IDEMPOTENCY_TTL_MS: intString(24 * 60 * 60 * 1000, 1, MAX_INT),
     IDEMPOTENCY_MAX_KEY_LENGTH: intString(255, 1, MAX_INT),
@@ -150,6 +152,14 @@ const envSchema = z
     WEBHOOK_TIMEOUT_MS: intString(5000, 1, MAX_INT),
     WEBHOOK_MAX_ATTEMPTS: intString(5, 1, MAX_INT),
     WEBHOOK_ENCRYPTION_KEY: optionalString,
+
+    MAIL_PROVIDER: z.enum(['console', 'resend', 'ses']).default('console'),
+    MAIL_FROM: optionalString,
+    MAIL_API_KEY: optionalString,
+
+    REFRESH_TOKEN_RETENTION_DAYS: intString(30, 0, 3650),
+    IDEMPOTENCY_RETENTION_DAYS: intString(2, 0, 3650),
+    WEBHOOK_DELIVERY_RETENTION_DAYS: intString(30, 0, 3650),
   })
   .superRefine((env, ctx) => {
     const addIssue = (field: string, message: string) => {
@@ -190,6 +200,16 @@ const envSchema = z
 
     if (env.WEBHOOK_ENCRYPTION_KEY === undefined) {
       addIssue('WEBHOOK_ENCRYPTION_KEY', 'is required in production');
+    }
+
+    if (env.MAIL_PROVIDER === 'console') {
+      addIssue('MAIL_PROVIDER', 'must not be console in production');
+    }
+    if (env.MAIL_FROM === undefined) {
+      addIssue('MAIL_FROM', 'is required in production');
+    }
+    if (env.MAIL_API_KEY === undefined) {
+      addIssue('MAIL_API_KEY', 'is required in production');
     }
   });
 
@@ -272,6 +292,10 @@ export const parseConfig = (rawEnv: EnvSource = process.env) => {
     apiVersion: env.API_VERSION,
     logLevel: env.LOG_LEVEL ?? (nodeEnv === 'production' ? 'info' : 'debug'),
 
+    app: {
+      baseUrl: env.APP_BASE_URL,
+    },
+
     shutdown: {
       timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     },
@@ -318,6 +342,9 @@ export const parseConfig = (rawEnv: EnvSource = process.env) => {
       get writeMax() {
         return rateLimitMax(rawEnv, nodeEnv, 'RATE_LIMIT_WRITE_MAX', 120);
       },
+      get emailMax() {
+        return rateLimitMax(rawEnv, nodeEnv, 'RATE_LIMIT_EMAIL_MAX', 5);
+      },
     },
     idempotency: {
       ttlMs: env.IDEMPOTENCY_TTL_MS,
@@ -337,6 +364,16 @@ export const parseConfig = (rawEnv: EnvSource = process.env) => {
       timeoutMs: env.WEBHOOK_TIMEOUT_MS,
       maxAttempts: env.WEBHOOK_MAX_ATTEMPTS,
       encryptionKey: env.WEBHOOK_ENCRYPTION_KEY,
+    },
+    mail: {
+      provider: env.MAIL_PROVIDER,
+      from: env.MAIL_FROM,
+      apiKey: env.MAIL_API_KEY,
+    },
+    retention: {
+      refreshTokenDays: env.REFRESH_TOKEN_RETENTION_DAYS,
+      idempotencyDays: env.IDEMPOTENCY_RETENTION_DAYS,
+      webhookDeliveryDays: env.WEBHOOK_DELIVERY_RETENTION_DAYS,
     },
   } as const;
 };

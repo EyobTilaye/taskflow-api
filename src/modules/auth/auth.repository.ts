@@ -1,5 +1,7 @@
 import { prisma } from '../../lib/prisma';
-import { RefreshToken } from '@prisma/client';
+import { Prisma, RefreshToken } from '@prisma/client';
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 
 export const createRefreshToken = async (data: {
   tokenHash: string;
@@ -40,8 +42,11 @@ export const revokeFamily = async (familyId: string): Promise<number> => {
 };
 
 /** Revoke every refresh token for a user (change-password). */
-export const revokeAllForUser = async (userId: string): Promise<number> => {
-  const result = await prisma.refreshToken.updateMany({
+export const revokeAllForUser = async (
+  userId: string,
+  db: DbClient = prisma,
+): Promise<number> => {
+  const result = await db.refreshToken.updateMany({
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
@@ -52,6 +57,14 @@ export const revokeAllForUser = async (userId: string): Promise<number> => {
 export const deleteExpiredForUser = async (userId: string): Promise<number> => {
   const result = await prisma.refreshToken.deleteMany({
     where: { userId, expiresAt: { lt: new Date() } },
+  });
+  return result.count;
+};
+
+/** Maintenance cleanup: drop expired rows older than the retention window. */
+export const deleteExpired = async (cutoff: Date): Promise<number> => {
+  const result = await prisma.refreshToken.deleteMany({
+    where: { expiresAt: { lt: cutoff } },
   });
   return result.count;
 };
