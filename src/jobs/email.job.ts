@@ -2,6 +2,7 @@ import { config } from '../config/env';
 import { getQueue, QUEUE_NAMES } from '../lib/queue';
 import { logger } from '../shared/utils/logger/logger';
 import { mailer } from '../shared/mailer/mailer';
+import { withJobContext, type JobContext } from '../shared/observability/job-context';
 import {
   inviteMessage,
   passwordResetMessage,
@@ -12,22 +13,25 @@ export interface InviteEmailJob {
   to: string;
   organizationName: string;
   role: string;
+  context?: JobContext;
 }
 
 export interface VerifyEmailJob {
   to: string;
   token: string;
+  context?: JobContext;
 }
 
 export interface PasswordResetJob {
   to: string;
   token: string;
+  context?: JobContext;
 }
 
 export const enqueueInviteEmail = async (data: InviteEmailJob): Promise<void> => {
   if (!config.queue.enabled) return;
   try {
-    await getQueue(QUEUE_NAMES.emails).add('invite', data);
+    await getQueue(QUEUE_NAMES.emails).add('invite', withJobContext(data));
   } catch (error) {
     logger.warn('Failed to enqueue invite email', {
       message: (error as Error).message,
@@ -48,7 +52,7 @@ export const enqueueVerifyEmail = async (data: VerifyEmailJob): Promise<void> =>
     return;
   }
   try {
-    await getQueue(QUEUE_NAMES.emails).add('verify-email', data);
+    await getQueue(QUEUE_NAMES.emails).add('verify-email', withJobContext(data));
   } catch (error) {
     logger.warn('Failed to enqueue verification email', {
       message: (error as Error).message,
@@ -63,7 +67,7 @@ export const enqueuePasswordReset = async (data: PasswordResetJob): Promise<void
     return;
   }
   try {
-    await getQueue(QUEUE_NAMES.emails).add('password-reset', data);
+    await getQueue(QUEUE_NAMES.emails).add('password-reset', withJobContext(data));
   } catch (error) {
     logger.warn('Failed to enqueue password reset email', {
       message: (error as Error).message,

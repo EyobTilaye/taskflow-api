@@ -1,9 +1,11 @@
 import { config } from '../config/env';
 import { getQueue, QUEUE_NAMES } from '../lib/queue';
 import { logger } from '../shared/utils/logger/logger';
+import { withJobContext, type JobContext } from '../shared/observability/job-context';
 
 export interface WebhookDispatchJob {
   outboxEventId: string;
+  context?: JobContext;
 }
 
 /**
@@ -15,7 +17,7 @@ export const enqueueWebhookOutbox = async (outboxEventId: string): Promise<void>
   try {
     await getQueue(QUEUE_NAMES.webhooks).add(
       'outbox.dispatch',
-      { outboxEventId } satisfies WebhookDispatchJob,
+      withJobContext({ outboxEventId } satisfies WebhookDispatchJob),
       {
         attempts: config.webhooks.maxAttempts,
         backoff: { type: 'exponential', delay: 1000 },

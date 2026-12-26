@@ -14,6 +14,10 @@ export interface RequestContext {
   organizationId?: string;
   jobId?: string;
   attempt?: number;
+  /** W3C trace id of the active span, copied onto structured logs. */
+  traceId?: string;
+  /** W3C span id of the active span, copied onto structured logs. */
+  spanId?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

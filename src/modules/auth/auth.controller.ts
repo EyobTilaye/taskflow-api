@@ -22,6 +22,7 @@ import {
   resetPassword,
 } from './auth.service';
 import { logger } from '../../shared/utils/logger/logger';
+import { recordAuthFailure } from '../../shared/observability/metrics';
 import { getUserById, registerUser } from '../user/user.service';
 import { RegisterUserDto } from '../user/user.dto';
 import {
@@ -98,6 +99,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = presentedRefreshToken(req);
 
   if (!refreshToken) {
+    recordAuthFailure('missing_refresh_token');
     throw new AuthenticationError('Refresh token required');
   }
 

@@ -9,6 +9,8 @@ import { signWebhookPayload } from '../shared/utils/webhook-signature';
 import { sendWebhookRequest, type SafeWebhookRequest, type SafeWebhookResponse } from '../shared/utils/ssrf-safe-http';
 import { decryptWebhookSecret } from '../shared/utils/webhook-secrets';
 import { webhookUrlError } from '../shared/utils/webhook-url';
+import { recordWebhookDelivery } from '../shared/observability/metrics';
+import { runInJobContext } from '../shared/observability/job-context';
 import { WebhookDispatchJob } from './webhook.job';
 
 export type WebhookSender = (
@@ -95,6 +97,7 @@ export const dispatchOutboxEvent = async (
         message: urlError,
       });
       await deliveryFailure(delivery.id, attempts, urlError);
+      recordWebhookDelivery(event.event, 'failure');
       continue;
     }
 
@@ -103,6 +106,7 @@ export const dispatchOutboxEvent = async (
         webhookId: endpoint.id,
       });
       await deliveryFailure(delivery.id, attempts, 'Webhook secret is not encrypted');
+      recordWebhookDelivery(event.event, 'failure');
       continue;
     }
 
@@ -115,6 +119,7 @@ export const dispatchOutboxEvent = async (
         message: (error as Error).message,
       });
       await deliveryFailure(delivery.id, attempts, 'Unable to decrypt webhook secret');
+      recordWebhookDelivery(event.event, 'failure');
       continue;
     }
 
@@ -149,6 +154,7 @@ export const dispatchOutboxEvent = async (
         lastError: null,
         deliveredAt: new Date(),
       });
+      recordWebhookDelivery(event.event, 'success');
     } catch (error) {
       const message = (error as Error).message;
       failures.push(error as Error);
@@ -156,6 +162,7 @@ export const dispatchOutboxEvent = async (
         statusCode: responseStatus,
         body: responseBody,
       });
+      recordWebhookDelivery(event.event, 'failure');
     }
   }
 
@@ -193,20 +200,21 @@ export const sweepOutbox = async (
   return claimed.length;
 };
 
-export const processWebhookJob = async (job: Job): Promise<void> => {
-  if (job.name === 'outbox.sweep') {
-    await sweepOutbox();
-    return;
-  }
+export const processWebhookJob = async (job: Job): Promise<void> =>
+  runInJobContext(job, QUEUE_NAMES.webhooks, async () => {
+    if (job.name === 'outbox.sweep') {
+      await sweepOutbox();
+      return;
+    }
 
-  if (job.name !== 'outbox.dispatch') {
-    logger.warn('Unknown webhook job', { name: job.name });
-    return;
-  }
+    if (job.name !== 'outbox.dispatch') {
+      logger.warn('Unknown webhook job', { name: job.name });
+      return;
+    }
 
-  const data = job.data as WebhookDispatchJob;
-  await dispatchOutboxEvent(data.outboxEventId);
-};
+    const data = job.data as WebhookDispatchJob;
+    await dispatchOutboxEvent(data.outboxEventId);
+  });
 
 export const createWebhookWorker = (): Worker =>
   new Worker(QUEUE_NAMES.webhooks, processWebhookJob, {

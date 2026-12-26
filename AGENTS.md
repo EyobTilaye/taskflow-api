@@ -138,4 +138,17 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
   unique delivery row is reused, but a rare duplicate POST with the same
   `x-taskflow-delivery` id is possible when both paths run concurrently.
 - Idempotency replay is persisted before the response is flushed.
+- Metrics are process-local Prometheus text and reset on restart; scrape every
+  API replica (`/metrics` on the API port) and every worker replica
+  (`WORKER_METRICS_PORT`). There is no cross-instance aggregation or OTLP
+  metrics export.
+- OTel trace export is opt-in (`OTEL_ENABLED=true` + OTLP endpoint) and only
+  boots via `register-api.ts`/`register-worker.ts` imported first in
+  `server.ts`/`worker.ts`; direct app imports (tests) do not start tracing.
+  BullMQ workers use manual CONSUMER spans (no maintained instrumentation
+  package); queue producers only propagate the active trace context in job
+  data and do not create a separate producer span.
+- Sentry captures errors only (`tracesSampleRate: 0`, OTel owns traces); shared
+  logger/Sentry redaction is key-based, so secrets embedded in free-form
+  messages or URLs are not scrubbed.
 - Docs (`system-design.md`, `database-design.md`, `openapi.json`) can drift.

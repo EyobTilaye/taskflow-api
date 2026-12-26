@@ -18,6 +18,7 @@ import {
   NotFoundError,
 } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
+import { recordAuthFailure } from '../../shared/observability/metrics';
 
 const hashRefreshToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
@@ -119,17 +120,20 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   const result = verifyToken(refreshToken, 'refresh');
 
   if (!result.valid || !result.payload) {
+    recordAuthFailure('invalid_refresh_token');
     throw new AuthenticationError('Invalid or expired refresh token');
   }
 
   const stored = await authRepository.findByHash(hashRefreshToken(refreshToken));
   if (!stored) {
+    recordAuthFailure('invalid_refresh_token');
     throw new AuthenticationError('Invalid or expired refresh token');
   }
 
   if (stored.revokedAt) {
     // Reuse detection: someone is replaying a token that was already rotated or
     // revoked. Kill every still-active token in that login family.
+    recordAuthFailure('refresh_token_reuse');
     await authRepository.revokeFamily(stored.familyId);
     logger.warn('Refresh token reuse detected; revoked token family', {
       userId: stored.userId,
@@ -139,6 +143,7 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   }
 
   if (stored.expiresAt.getTime() <= Date.now()) {
+    recordAuthFailure('invalid_refresh_token');
     await authRepository.revokeIfActive(stored.id);
     throw new AuthenticationError('Invalid or expired refresh token');
   }
@@ -156,6 +161,7 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   // the family is revoked as replay.
   const revoked = await authRepository.revokeIfActive(stored.id, issued.recordId);
   if (revoked === 0) {
+    recordAuthFailure('refresh_token_reuse');
     await authRepository.revokeIfActive(issued.recordId);
     await authRepository.revokeFamily(stored.familyId);
     logger.warn('Concurrent refresh token rotation detected; revoked token family', {
@@ -188,12 +194,14 @@ export const validateCredentials = async (
   const normalizedEmail = email.toLowerCase().trim();
   const user = await userRepository.findByEmail(normalizedEmail);
   if (!user) {
+    recordAuthFailure('invalid_credentials');
     throw new AuthenticationError('Invalid email or password');
   }
 
   // Verify password
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid) {
+    recordAuthFailure('invalid_credentials');
     throw new AuthenticationError('Invalid email or password');
   }
 
@@ -201,6 +209,7 @@ export const validateCredentials = async (
   // to someone who does not know the credentials. Disabled by default until an
   // email-delivery / verification-link flow exists (see config.auth).
   if (config.auth.requireEmailVerification && !user.isVerified) {
+    recordAuthFailure('email_not_verified');
     throw new AuthorizationError('Email address is not verified');
   }
 
@@ -348,6 +357,7 @@ export const confirmEmailVerification = async (token: string): Promise<void> => 
       now,
     );
     if (!consumed) {
+      recordAuthFailure('invalid_verification_token');
       throw new BadRequestError('Invalid or expired verification token');
     }
     await tx.user.update({
@@ -388,6 +398,7 @@ export const resetPassword = async (token: string, newPassword: string): Promise
       now,
     );
     if (!consumed) {
+      recordAuthFailure('invalid_reset_token');
       throw new BadRequestError('Invalid or expired reset token');
     }
     userId = consumed.userId;

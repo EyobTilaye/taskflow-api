@@ -340,3 +340,35 @@ closed in production, and legacy rows require running
 `npm run webhooks:backfill-secrets`. DNS names are validated at connect time
 rather than create time, so a hostname that later resolves privately fails the
 delivery instead of being accepted forever.
+
+---
+
+## 24. OpenTelemetry traces, protected Prometheus metrics, and Sentry errors
+
+**Decision:** OpenTelemetry initializes via first-import bootstrap modules
+(`register-api.ts` / `register-worker.ts`) before Express, pg, ioredis, or
+BullMQ load, using auto-instrumentation for HTTP/Express, pg and Redis and
+manual CONSUMER spans for BullMQ workers. Job payloads carry a `context` object
+with W3C `traceparent`/`tracestate` plus `requestId`/`userId`/`organizationId`
+only when a request context exists; workers restore both the OTel parent context
+and `RequestContext` around the job, and logs merge the correlation ids.
+Metrics use an in-process Prometheus text registry: the API serves `/metrics`
+outside `/api/v1` and the worker starts a minimal listener on
+`WORKER_METRICS_PORT`; both require `METRICS_TOKEN` bearer auth (constant-time
+hash comparison) and stay hidden/disabled without a token. Sentry handles error
+events only (`tracesSampleRate: 0`, `enableOpenTelemetrySetup: false`, minimal
+data collection) so it does not compete with OTel tracing. Logger and Sentry
+share recursive key-based redaction for secrets, tokens, cookies, auth headers
+and keys.
+
+**Alternatives:** Sentry performance tracing, OTel metrics SDK + OTLP metrics
+exporter, a third-party metrics agent/sidecar, relying only on access logs,
+unauthenticated `/metrics` bound to localhost only.
+
+**Consequences:** Traces join API requests to queue jobs and worker logs; OTLP
+export is opt-in and requires a collector endpoint. Metrics are process-local
+and reset on restart, so Prometheus must scrape every API and worker replica
+(or the metrics must be moved into OTel metrics later). Sentry has no
+performance/trace data and key-based redaction cannot scrub secrets embedded in
+free-form messages. Production config requires `METRICS_TOKEN` unless metrics
+are explicitly disabled, and `OTEL_ENABLED=true` requires an OTLP endpoint.

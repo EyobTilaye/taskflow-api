@@ -63,6 +63,19 @@ const urlString = (protocols: readonly string[], fallback?: string) => {
   return z.preprocess((value) => (value === undefined || value === '' ? fallback : value), schema);
 };
 
+const optionalUrlString = (protocols: readonly string[]) =>
+  z.preprocess(
+    (value) => (value === undefined || value === '' ? undefined : value),
+    z
+      .string()
+      .url()
+      .refine(
+        (value) => isUrlWithProtocols(value, protocols),
+        `must use ${protocols.join(' or ')}`,
+      )
+      .optional(),
+  );
+
 const durationString = (fallback: string) =>
   z.preprocess(
     (value) => (value === undefined || value === '' ? fallback : value),
@@ -160,6 +173,14 @@ const envSchema = z
     REFRESH_TOKEN_RETENTION_DAYS: intString(30, 0, 3650),
     IDEMPOTENCY_RETENTION_DAYS: intString(2, 0, 3650),
     WEBHOOK_DELIVERY_RETENTION_DAYS: intString(30, 0, 3650),
+
+    OTEL_ENABLED: booleanString(false),
+    OTEL_SERVICE_NAME: optionalString,
+    OTEL_EXPORTER_OTLP_ENDPOINT: optionalUrlString(['http', 'https']),
+    METRICS_ENABLED: booleanString(true),
+    METRICS_TOKEN: optionalString,
+    WORKER_METRICS_PORT: intString(9464, 1, 65535),
+    SENTRY_DSN: optionalUrlString(['http', 'https']),
   })
   .superRefine((env, ctx) => {
     const addIssue = (field: string, message: string) => {
@@ -171,6 +192,14 @@ const envSchema = z
       !isWebhookEncryptionKey(env.WEBHOOK_ENCRYPTION_KEY)
     ) {
       addIssue('WEBHOOK_ENCRYPTION_KEY', 'must be a base64-encoded 32-byte key');
+    }
+
+    if (env.METRICS_TOKEN !== undefined && env.METRICS_TOKEN.length < 16) {
+      addIssue('METRICS_TOKEN', 'must be at least 16 characters');
+    }
+
+    if (env.OTEL_ENABLED && env.OTEL_EXPORTER_OTLP_ENDPOINT === undefined) {
+      addIssue('OTEL_EXPORTER_OTLP_ENDPOINT', 'is required when OTEL_ENABLED=true');
     }
 
     if (env.NODE_ENV !== 'production') return;
@@ -210,6 +239,11 @@ const envSchema = z
     }
     if (env.MAIL_API_KEY === undefined) {
       addIssue('MAIL_API_KEY', 'is required in production');
+    }
+    if (env.METRICS_ENABLED && env.METRICS_TOKEN === undefined) {
+      addIssue('METRICS_TOKEN', 'is required in production when METRICS_ENABLED=true');
+    } else if (env.METRICS_TOKEN !== undefined && isPlaceholderSecret(env.METRICS_TOKEN)) {
+      addIssue('METRICS_TOKEN', 'must not be a placeholder in production');
     }
   });
 
@@ -374,6 +408,21 @@ export const parseConfig = (rawEnv: EnvSource = process.env) => {
       refreshTokenDays: env.REFRESH_TOKEN_RETENTION_DAYS,
       idempotencyDays: env.IDEMPOTENCY_RETENTION_DAYS,
       webhookDeliveryDays: env.WEBHOOK_DELIVERY_RETENTION_DAYS,
+    },
+    observability: {
+      tracing: {
+        enabled: env.OTEL_ENABLED,
+        serviceName: env.OTEL_SERVICE_NAME,
+        endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      },
+      metrics: {
+        enabled: env.METRICS_ENABLED,
+        token: env.METRICS_TOKEN,
+        workerPort: env.WORKER_METRICS_PORT,
+      },
+      errorTracking: {
+        dsn: env.SENTRY_DSN,
+      },
     },
   } as const;
 };

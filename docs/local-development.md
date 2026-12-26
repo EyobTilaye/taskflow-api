@@ -69,6 +69,13 @@ npm run dev
 | `REFRESH_TOKEN_RETENTION_DAYS` | `30` | Keep expired refresh tokens this many days before cleanup. |
 | `IDEMPOTENCY_RETENTION_DAYS` | `2` | Keep expired idempotency keys this many days before cleanup. |
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | `30` | Keep webhook delivery history this many days. |
+| `OTEL_ENABLED` | `false` | Enable OpenTelemetry traces; requires `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| `OTEL_SERVICE_NAME` | — | Optional service name override (`taskflow-api`/`taskflow-worker`). |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OTLP/HTTP base URL, e.g. `http://localhost:4318` (`/v1/traces` appended). |
+| `METRICS_ENABLED` | `true` | Serve `/metrics` when a token is configured. |
+| `METRICS_TOKEN` | — | Bearer token for `/metrics` (16+ chars; required in production when metrics are enabled). Without it the endpoint/worker listener is hidden. |
+| `WORKER_METRICS_PORT` | `9464` | Port for the worker's protected `/metrics` listener. |
+| `SENTRY_DSN` | — | Optional Sentry DSN for API/worker error reporting. |
 
 New variables must be added to both `.env.example` and `src/config/env.ts`.
 
@@ -85,8 +92,22 @@ lists only the offending field names (never values, so secrets do not leak).
 `NODE_ENV=production` additionally fails fast when `DATABASE_URL` is missing,
 either JWT secret is missing/short/placeholder/identical, `RATE_LIMIT_STORE` is
 not `redis`, `WEBHOOK_ENCRYPTION_KEY` is missing or not a valid 32-byte base64
-key, `MAIL_PROVIDER` is `console`/invalid, or `MAIL_FROM`/`MAIL_API_KEY` are
-missing. See `docs/decisions.md` #19 and #20.
+key, `MAIL_PROVIDER` is `console`/invalid, `MAIL_FROM`/`MAIL_API_KEY` are
+missing, or metrics are enabled without a non-placeholder `METRICS_TOKEN`.
+`OTEL_ENABLED=true` requires a valid `OTEL_EXPORTER_OTLP_ENDPOINT`. See
+`docs/decisions.md` #19, #20 and #24.
+
+## Observability (local)
+
+- `curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:4000/metrics`
+  (or `http://localhost:9464/metrics` for the worker) renders Prometheus text.
+  With `METRICS_TOKEN` unset `/metrics` returns `404` (API) and the worker
+  listener does not start.
+- Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`
+  with a local OTLP collector to export traces; API and worker log
+  `requestId`/`jobId`/`traceId` fields for correlation.
+- Set `SENTRY_DSN` to forward uncaught/5xx errors to Sentry; payloads pass
+  through the same recursive redaction rules as logs.
 
 ## Auth email flows
 

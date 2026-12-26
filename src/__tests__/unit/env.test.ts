@@ -11,6 +11,7 @@ const VALID_PROD_ENV = {
   MAIL_PROVIDER: 'resend',
   MAIL_FROM: 'TaskFlow <noreply@taskflow.example>',
   MAIL_API_KEY: 're_123456789',
+  METRICS_TOKEN: 'metrics-token-0123456789abcdef',
 };
 
 const captureConfigError = (env: Record<string, string | undefined>): ConfigValidationError => {
@@ -45,6 +46,11 @@ describe('environment config validation', () => {
     expect(config.retention.refreshTokenDays).toBe(30);
     expect(config.retention.idempotencyDays).toBe(2);
     expect(config.retention.webhookDeliveryDays).toBe(30);
+    expect(config.observability.tracing.enabled).toBe(false);
+    expect(config.observability.tracing.endpoint).toBeUndefined();
+    expect(config.observability.metrics.enabled).toBe(true);
+    expect(config.observability.metrics.token).toBe(VALID_PROD_ENV.METRICS_TOKEN);
+    expect(config.observability.errorTracking.dsn).toBeUndefined();
   });
 
   it('rejects the console mail transport and missing mail settings in production', () => {
@@ -215,6 +221,53 @@ describe('environment config validation', () => {
         'SHUTDOWN_TIMEOUT_MS',
         'RATE_LIMIT_LOGIN_MAX',
       ]),
+    );
+  });
+
+  it('validates observability settings and requires protected metrics in production', () => {
+    expect(
+      captureConfigError({ ...VALID_PROD_ENV, METRICS_TOKEN: undefined }).fields,
+    ).toContain('METRICS_TOKEN');
+    expect(
+      captureConfigError({ ...VALID_PROD_ENV, METRICS_TOKEN: 'too-short' }).fields,
+    ).toContain('METRICS_TOKEN');
+    expect(
+      captureConfigError({ ...VALID_PROD_ENV, METRICS_TOKEN: 'change-me-change-me' }).fields,
+    ).toContain('METRICS_TOKEN');
+    expect(
+      captureConfigError({
+        ...VALID_PROD_ENV,
+        OTEL_ENABLED: 'true',
+        OTEL_EXPORTER_OTLP_ENDPOINT: undefined,
+      }).fields,
+    ).toContain('OTEL_EXPORTER_OTLP_ENDPOINT');
+    expect(
+      captureConfigError({
+        ...VALID_PROD_ENV,
+        OTEL_ENABLED: 'true',
+        OTEL_EXPORTER_OTLP_ENDPOINT: 'ftp://collector:4318',
+        SENTRY_DSN: 'not-a-url',
+      }).fields,
+    ).toEqual(
+      expect.arrayContaining(['OTEL_EXPORTER_OTLP_ENDPOINT', 'SENTRY_DSN']),
+    );
+
+    const config = parseConfig({
+      ...VALID_PROD_ENV,
+      METRICS_ENABLED: 'false',
+      OTEL_ENABLED: 'true',
+      OTEL_SERVICE_NAME: 'taskflow-staging-api',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel-collector:4318',
+      SENTRY_DSN: 'https://key@o0.ingest.sentry.io/1',
+    });
+    expect(config.observability.metrics.enabled).toBe(false);
+    expect(config.observability.tracing).toMatchObject({
+      enabled: true,
+      serviceName: 'taskflow-staging-api',
+      endpoint: 'http://otel-collector:4318',
+    });
+    expect(config.observability.errorTracking.dsn).toBe(
+      'https://key@o0.ingest.sentry.io/1',
     );
   });
 });

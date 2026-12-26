@@ -50,6 +50,13 @@ without Redis still runs the rest of the suite.
 | `SHUTDOWN_TIMEOUT_MS` | `15000` | Graceful drain budget for SIGTERM/SIGINT on API and worker. |
 | `RATE_LIMIT_STORE` | `memory` | Production requires `redis`; memory is dev/test only. Redis errors reject rate-limited requests with `503 SERVICE_UNAVAILABLE` (fail-closed). |
 | `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key. Used for AES-256-GCM webhook secret envelopes (`v1:<keyId>:...`). Rotate by running `npm run webhooks:backfill-secrets` after updating legacy/old-key rows. |
+| `OTEL_ENABLED` | `false` | Enables the OpenTelemetry NodeSDK in the API/worker; requires `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| `OTEL_SERVICE_NAME` | — | Optional `service.name` override; defaults to `taskflow-api` or `taskflow-worker`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | — | Base OTLP/HTTP URL (for example `http://otel-collector:4318`); `/v1/traces` is appended if absent. Required when `OTEL_ENABLED=true`. |
+| `METRICS_ENABLED` | `true` | Serves `GET /metrics` when a token is configured. |
+| `METRICS_TOKEN` | — | Bearer token protecting `/metrics` (at least 16 chars; production requires it when metrics are enabled and rejects placeholders). Without a token or with metrics disabled the API route returns 404 and the worker listener is not started. |
+| `WORKER_METRICS_PORT` | `9464` | Port for the worker's `GET /metrics` listener; bound only when metrics are enabled and `METRICS_TOKEN` is set. |
+| `SENTRY_DSN` | — | Enables Sentry error reporting for the API and worker when set. |
 
 Every value is read through `src/config/env.ts`; never add `process.env`
 reads in feature code. Tests force `REDIS_ENABLED`/`QUEUE_ENABLED` on only when
@@ -86,6 +93,206 @@ database.
   from the container command.
 - In Compose, the `worker` service runs the compiled `dist/worker.js` from the
   production image (its HTTP healthcheck is disabled).
+
+## Observability
+
+TaskFlow has three independent signals: OpenTelemetry traces (optional, OTLP
+export), a Prometheus text endpoint `/metrics` (protected), and Sentry error
+events (optional). None of them is required for the API or worker to boot.
+
+### Configuration
+
+- Tracing is off unless `OTEL_ENABLED=true`; enabling it requires a valid
+  `OTEL_EXPORTER_OTLP_ENDPOINT`. The SDK initializes in the first-imported
+  bootstrap module (`src/shared/observability/register-api.ts` /
+  `register-worker.ts`) before Express, pg, ioredis and BullMQ load, so
+  auto-instrumentation hooks attach to the patched modules. Auto-instrumentation
+  covers HTTP/Express, `pg`, and Redis; BullMQ has no maintained instrumentation
+  package, so queues are instrumented manually: worker jobs run inside a
+  CONSUMER span (`<queue>.<job>`) and W3C trace context travels in the job
+  payload alongside the request context.
+- Metrics are always collected in memory and rendered as Prometheus text
+  (`text/plain; version=0.0.4`). The API serves `GET /metrics` outside `/api/v1`
+  on its normal port; the worker (which has no Express server) starts a minimal
+  HTTP listener on `WORKER_METRICS_PORT` (default `9464`) serving only
+  `GET /metrics`. Both require `Authorization: Bearer $METRICS_TOKEN`. On the
+  API, if `METRICS_ENABLED=false` or `METRICS_TOKEN` is unset the route falls
+  through to `404`; on the worker the listener is not opened. Production
+  validation requires `METRICS_TOKEN` (16+ non-placeholder chars) unless metrics
+  are explicitly disabled.
+- Sentry initializes when `SENTRY_DSN` is set. `tracesSampleRate: 0` and
+  `enableOpenTelemetrySetup: false` leave tracing to OpenTelemetry. Sentry
+  collects no cookies, headers, request/response bodies, query params, user
+  info, database query data, queue payloads, or stack variables.
+- Logs are structured JSON in production. Request and job correlation fields
+  (`requestId`, `userId`, `organizationId`, `jobId`, `attempt`, `traceId`,
+  `spanId`) are merged into every log record from AsyncLocalStorage.
+- W3C `traceparent`/`tracestate` plus `requestId`/`userId`/`organizationId` are
+  copied into BullMQ job `data.context` on enqueue when a context is active;
+  workers restore both the trace parent and the request context around the job,
+  so worker logs and spans join the originating API trace. Jobs enqueued outside
+  a request context keep their original data shape (no `context` key).
+
+### Log and error redaction
+
+`src/shared/observability/redaction.ts` is shared by Winston and Sentry. It
+recursively replaces values whose key is sensitive at any nesting depth:
+passwords, tokens/token hashes, access/refresh tokens, authorization headers,
+cookies/`set-cookie`, API keys, webhook/signing secrets, signatures, DSNs, and
+encryption/private keys. Matching is case-insensitive and handles arrays,
+nested objects and circular references. Never log raw request bodies, reset or
+verification tokens, decrypted webhook secrets, or signed URLs; key-based
+redaction cannot scrub secrets embedded in free-form message strings.
+
+### Metric reference
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `taskflow_http_requests_total` | counter | `method`, `route`, `status` | Completed HTTP responses; unmatched paths use `route="unmatched"` (no raw URL cardinality). |
+| `taskflow_http_request_duration_seconds` | histogram | `method`, `route`, `status` | Request latency in seconds (5ms–10s buckets). |
+| `taskflow_db_pool_errors_total` | counter | `type` | `pool` socket/pool errors and `prisma` client errors. |
+| `taskflow_db_pool_connections` | gauge | `state` (`total`, `idle`, `waiting`) | Current pg pool counts sampled at scrape time. |
+| `taskflow_redis_errors_total` | counter | `source` (`cache`, `queue`) | Redis connection errors on the cache and BullMQ connections. |
+| `taskflow_bullmq_jobs_total` | counter | `queue`, `status` (`completed`, `failed`) | BullMQ job outcomes. |
+| `taskflow_bullmq_jobs_active` | gauge | `queue` | Jobs currently processing; decremented on completion/failure. |
+| `taskflow_bullmq_job_duration_seconds` | histogram | `queue`, `status` | Active-to-terminal job duration. |
+| `taskflow_webhook_deliveries_total` | counter | `event`, `outcome` (`success`, `failure`) | Webhook delivery attempts per endpoint outcome. |
+| `taskflow_auth_failures_total` | counter | `reason` | Auth failures such as `invalid_credentials`, `invalid_access_token`, `refresh_token_reuse`, `invalid_verification_token`, `email_not_verified`. |
+
+Metrics are **process-local**: each API instance and each worker instance keeps
+its own counters/gauges, and a restart resets them. Scrape every replica (not a
+single load-balanced endpoint) with the same `METRICS_TOKEN`; Prometheus should
+label instances by `instance`/service discovery. Use rates/ratios in queries, not
+raw counters, when more than one replica runs.
+
+Scrape example:
+
+```yaml
+scrape_configs:
+  - job_name: taskflow-api
+    authorization:
+      credentials: ${METRICS_TOKEN}
+    static_configs:
+      - targets: ['api-1:4000', 'api-2:4000']
+  - job_name: taskflow-worker
+    authorization:
+      credentials: ${METRICS_TOKEN}
+    static_configs:
+      - targets: ['worker-1:9464']
+```
+
+Scrape every worker replica's `WORKER_METRICS_PORT` as well as each API replica.
+The worker listener records queue, webhook-delivery, DB and Redis metrics in the
+worker process; the API endpoint records HTTP, auth-failure, DB and Redis
+metrics in the API process.
+
+### Dashboards
+
+Recommended panels (Prometheus/Grafana):
+
+1. **API traffic and errors** — `sum by (route) (rate(taskflow_http_requests_total[5m]))`;
+   5xx ratio `sum(rate(taskflow_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(taskflow_http_requests_total[5m])), 1)`;
+   4xx ratio by route.
+2. **Latency** — p50/p95/p99 per route:
+   `histogram_quantile(0.95, sum by (le, route) (rate(taskflow_http_request_duration_seconds_bucket[5m])))`.
+3. **Readiness** — external probe success and latency for `/health/ready`
+   (and `/health/live`); show `checks` status when non-200.
+4. **Postgres pool and DB errors** — `taskflow_db_pool_connections` by instance
+   and state, plus `rate(taskflow_db_pool_errors_total[5m])`.
+5. **Redis errors** — `rate(taskflow_redis_errors_total[5m])` by source,
+   alongside `/health/ready` Redis status.
+6. **Queues/BullMQ** — active jobs, completed/failed rate, failed ratio,
+   p95 job duration per queue, and BullMQ wait/delayed/oldest age via queue
+   inspection or Redis exporter.
+7. **Webhooks** — delivery success/failure rate by event, failure ratio, and
+   unprocessed outbox age / failed job count (see runbook SQL).
+8. **Auth failures** — `sum by (reason) (rate(taskflow_auth_failures_total[5m]))`;
+   alert on credential stuffing and `refresh_token_reuse`.
+9. **Traces** — request traces filtered by `service.name`, route, `traceId`,
+   plus error spans from workers; link from logs using `traceId`.
+10. **Host/resources/backups** — CPU, memory, disk usage, Postgres connections,
+    Redis memory, backup job success and backup age (from your infrastructure
+    monitoring).
+
+### Alert thresholds
+
+Tune after a staging baseline, but start with:
+
+| Signal | Warning | Page / critical |
+| --- | --- | --- |
+| API 5xx ratio | > 1% over 5m | > 5% over 5m (or any sustained 5xx after deploy) |
+| API latency | p95 > 750ms over 5m on a route | p95 > 1.5s over 5m, or p99 > 3s |
+| Readiness | 1 failed probe | 3 consecutive failed probes or non-200 for 2m (ignore expected drain window) |
+| Queue failures | failed ratio > 5% over 5m or any `project-metrics`/`emails` retry spike | failed jobs increasing continuously for 10m or any stalled/active job older than 10m |
+| Queue backlog | wait > 500 or oldest waiting job > 5m | oldest waiting job > 15m or no completed jobs for 15m with pending work |
+| Webhook failures | failure ratio > 10% over 15m or > 5 failures in 15m | outbox event unprocessed > 10m, delivery failures continuing after retries, or `outbox.sweep` not running |
+| Auth failures | > 50/min or > 5× baseline | `refresh_token_reuse` > 0 (security), or invalid credentials > 300/min |
+| DB pool/errors | waiting > 0 for 5m, total > 80% of `DATABASE_POOL_MAX`, any pool/prisma error rate > 0.1/s | pool exhausted/exhaustion errors, connection failures, or statement timeout spike |
+| Redis errors | any `cache` error rate for 5m | `queue` errors or readiness Redis down for 1m (rate limits fail closed) |
+| Disk / DB disk | > 80% used or < 20% free | > 90% used or Postgres disk full risk |
+| Backup age | > 24h since successful backup | > 36h, backup job failed twice, or restore test overdue |
+| Tracing/error pipeline | collector unreachable > 5m (warning only) | Sentry ingestion failing while production errors spike |
+
+### Runbooks
+
+- **High 5xx rate / new errors**: check the `status` and `route` labels in
+  `/metrics` to find the failing surface, pull matching API logs by `requestId`,
+  open the trace by `traceId`, and check Sentry for the exception and release.
+  Confirm recent deploy, env/config changes, database health (`/health/ready`),
+  and Redis/rate-limit store. If a deploy caused it, roll back; otherwise fix
+  forward and keep the failing request id in the incident notes. Remember
+  production responses hide internal messages, so logs/Sentry hold the cause.
+- **High latency**: break down p95 by route; check `taskflow_db_pool_connections
+  {state="waiting"}` and `taskflow_http_requests_total` traffic spikes. Slow
+  queries hit `PG_STATEMENT_TIMEOUT_MS`; verify indexes and recent data growth.
+  Check Redis cache errors (cache misses fall back to Postgres) and event-loop
+  pressure from sync work. Scale API replicas or raise `DATABASE_POOL_MAX` only
+  within Postgres connection limits.
+- **Readiness failing**: `curl -sS http://<host>/health/ready`; a `503` with
+  `checks.draining=true` is an expected rollout/shutdown drain. Otherwise inspect
+  `checks.database`/`checks.redis`, container logs, Postgres/Redis availability,
+  and credentials. Do not route traffic to non-ready instances.
+- **Queue failures/stalled jobs**: check worker logs for `Job failed` (queue,
+  jobId, message), Sentry, and BullMQ failed/waiting sets. For webhook outbox
+  failures, use the webhook runbook below. Confirm the worker is running with
+  `QUEUE_ENABLED=true`, Redis reachable, and `WORKER_CONCURRENCY` appropriate;
+  restarting the worker is safe because retries and outbox rows are durable.
+  For emails/project metrics, producers are best-effort (failed enqueue logs a
+  warning; mutations still succeed).
+- **Webhook delivery failures**: inspect
+  `GET /api/v1/organizations/:orgId/webhooks/:id/deliveries` (filter by
+  `status=FAILED`) or query `webhook_deliveries`/`outbox_events`. Check
+  `lastError`: SSRF/URL validation, secret decryption (`secretEncrypted` /
+  `WEBHOOK_ENCRYPTION_KEY`), endpoint non-2xx, or timeout. Verify the endpoint
+  is active, subscribed to `task.done`, and publicly reachable on 80/443.
+  Ensure the `webhooks` worker and `outbox.sweep` scheduler are running; events
+  are retried with the same `x-taskflow-delivery` id, and already-succeeded
+  endpoints are skipped. Never log or return decrypted secrets.
+- **Auth failure spike**: group by `reason`. High `invalid_credentials` suggests
+  credential stuffing; tighten `RATE_LIMIT_LOGIN_MAX` or block at ingress.
+  Any `refresh_token_reuse` means a token family was revoked automatically;
+  investigate session theft. `invalid_access_token` spikes can indicate expired
+  client tokens or a key rotation; verify `JWT_ACCESS_SECRET` matches across
+  replicas. Ensure `RATE_LIMIT_STORE=redis` so counters are shared.
+- **Metrics/tracing missing**: `/metrics` returning `404` means
+  `METRICS_ENABLED=false` or `METRICS_TOKEN` unset (in production config requires
+  a token when enabled); `401` means the scrape token is missing/wrong. Restart
+  after changing env. On the worker, confirm `/metrics` listens on
+  `WORKER_METRICS_PORT`, metrics are enabled, and `METRICS_TOKEN` is set (the
+  listener stays closed otherwise). For traces, confirm `OTEL_ENABLED=true`,
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is reachable from the pod, the startup log says
+  `OpenTelemetry tracing started`, and the collector receives
+  `service.name=taskflow-api` / `taskflow-worker`. For Sentry, confirm
+  `SENTRY_DSN`, check the startup log, and verify events have no cookies,
+  headers, bodies or query strings (redaction and data collection are disabled).
+- **Database pool/disk/backups**: pool waiting/errors usually indicate long
+  transactions or too many API replicas for `DATABASE_POOL_MAX` × Postgres
+  `max_connections`; inspect `pg_stat_activity` and slow queries. Free disk
+  before it fills; alert on >80%. Backup age: check the backup job/cron and
+  storage; if backups are stale, take an immediate backup and perform a restore
+  drill before the next production migration. M6 defines the deployment backup
+  and restore procedure; never run a destructive migration without a fresh
+  verified backup.
 
 ## Rate limiting
 

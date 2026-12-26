@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { app } from '../../app';
 import { prisma } from '../../lib/prisma';
 import { logger } from '../../shared/utils/logger/logger';
+import { config } from '../../config/env';
+import { renderMetrics } from '../../shared/observability/metrics';
 import {
   assertTestDatabase,
   createOrganization,
@@ -96,6 +98,34 @@ describe('observability', () => {
     expect(
       infoSpy.mock.calls.some(([message]) => String(message).includes('Project created:')),
     ).toBe(true);
+  });
+
+  it('keeps /metrics token-protected and records HTTP and auth-failure metrics', async () => {
+    const unauthenticated = await request(app).get('/metrics');
+    if (config.observability.metrics.token) {
+      expect(unauthenticated.status).toBe(401);
+      const authorized = await request(app)
+        .get('/metrics')
+        .set('authorization', `Bearer ${config.observability.metrics.token}`);
+      expect(authorized.status).toBe(200);
+      expect(authorized.text).toContain('taskflow_http_requests_total');
+    } else {
+      expect(unauthenticated.status).toBe(404);
+    }
+
+    const health = await request(app).get('/health/live');
+    expect(health.status).toBe(200);
+
+    const failedLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: `missing-${randomUUID()}@example.com`, password: 'wrong-password' });
+    expect(failedLogin.status).toBe(401);
+
+    const metrics = renderMetrics();
+    expect(metrics).toContain(
+      'taskflow_http_requests_total{method="GET",route="/health/live",status="200"}',
+    );
+    expect(metrics).toContain('taskflow_auth_failures_total{reason="invalid_credentials"}');
   });
 
   it('replays member invitations without creating a second membership', async () => {

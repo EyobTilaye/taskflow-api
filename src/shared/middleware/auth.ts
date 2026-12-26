@@ -3,6 +3,7 @@ import { verifyToken } from '../../modules/auth/auth.service';
 import { AuthenticationError } from '../types/errors';
 import { logger } from '../utils/logger/logger';
 import { patchContext } from '../observability/context';
+import { recordAuthFailure } from '../observability/metrics';
 
 const extractToken = (req: Request): string | null => {
   const authHeader = req.headers.authorization;
@@ -28,12 +29,14 @@ export const authenticate = async (req: Request, _res: Response, next: NextFunct
     // Extract token
     const token = extractToken(req);
     if (!token) {
+      recordAuthFailure('missing_access_token');
       throw new AuthenticationError('No token provided');
     }
 
     // Verify token
     const result = verifyToken(token, 'access');
     if (!result.valid || !result.payload) {
+      recordAuthFailure('invalid_access_token');
       throw new AuthenticationError(result.error || 'Invalid token');
     }
 

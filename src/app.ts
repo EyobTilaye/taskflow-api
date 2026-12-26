@@ -10,6 +10,8 @@ import { requestIdMiddleware } from './shared/middleware/requestId';
 import { healthRouter } from './modules/health/health.router';
 import { v1 } from './routes/v1';
 import { getContext } from './shared/observability/context';
+import { httpMetricsMiddleware } from './shared/observability/http-metrics';
+import { createMetricsRouter } from './modules/metrics/metrics.routes';
 import { logger } from './shared/utils/logger/logger';
 
 /**
@@ -48,6 +50,7 @@ export const createApp = () => {
 
   // Request ids must exist before logging and error handling.
   app.use(requestIdMiddleware);
+  app.use(httpMetricsMiddleware);
 
   // Security
   app.use(helmet());
@@ -73,6 +76,9 @@ export const createApp = () => {
   // Health check: root liveness alias plus the versioned API surface.
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
+
+  // Prometheus scrape endpoint (bearer-token protected; hidden without token).
+  app.use('/metrics', createMetricsRouter());
 
   // API routes: one versioned router with distinct resource prefixes.
   app.use('/api/v1', v1);
