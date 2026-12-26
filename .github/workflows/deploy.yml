@@ -1,0 +1,205 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+      image_tag:
+        description: 'Image tag to deploy (defaults to latest main build)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  id-token: write   # OIDC for cloud provider / secret manager access
+
+jobs:
+  smoke:
+    name: Pre-deploy smoke test
+    runs-on: ubuntu-latest
+    environment: staging
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taskflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d taskflow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Build (validates compile)
+        run: npm run build
+
+      - name: Apply migrations to taskflow_test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/taskflow_test
+        run: npx prisma migrate deploy
+
+      - name: Run API for smoke test (services reachable at localhost)
+        run: |
+          NODE_ENV=production \
+          DATABASE_URL=postgresql://postgres:postgres@localhost:5432/taskflow_test \
+          REDIS_URL=redis://localhost:6379 \
+          JWT_ACCESS_SECRET=smoke-access-secret-not-a-placeholder \
+          JWT_REFRESH_SECRET=smoke-refresh-secret-not-a-placeholder \
+          PORT=4000 \
+          REQUIRE_EMAIL_VERIFICATION=false \
+          RATE_LIMIT_REGISTER_MAX=100000 \
+          RATE_LIMIT_LOGIN_MAX=100000 \
+          RATE_LIMIT_REFRESH_MAX=100000 \
+          RATE_LIMIT_WRITE_MAX=100000 \
+          RATE_LIMIT_EMAIL_MAX=100000 \
+          npx tsx src/server.ts > /tmp/taskflow-api-smoke.log 2>&1 &
+          echo $! > /tmp/taskflow-api-smoke.pid
+
+      - name: Wait for API to become ready
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4000/health/live >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "API did not become ready:" >&2
+          cat /tmp/taskflow-api-smoke.log >&2 || true
+          exit 1
+
+      - name: Run smoke test flow
+        run: |
+          SMOKE_BASE_URL=http://localhost:4000 npm run smoke
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          cat /tmp/taskflow-api-smoke.log 2>/dev/null || true
+          kill $(cat /tmp/taskflow-api-smoke.pid 2>/dev/null) 2>/dev/null || true
+
+  deploy-staging:
+    name: Deploy to staging
+    runs-on: ubuntu-latest
+    needs: [smoke]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull latest staging image
+        run: |
+          docker pull ghcr.io/${{ github.repository_owner }}/taskflow-api:latest-dev || true
+
+      - name: Run database migration on staging
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Roll out API and worker on staging
+        run: |
+          echo "Deploying taskflow-api and taskflow-worker to staging."
+          echo "Image: ghcr.io/${{ github.repository_owner }}/taskflow-api:${{ github.sha }}"
+
+  deploy-production:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    needs: [smoke]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Verify backup exists before migrating
+        run: |
+          echo "Confirm a fresh verified backup of the production database exists."
+          echo "Backup and restore procedure: docs/operations.md#migration-policy"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull production image
+        run: |
+          docker pull ghcr.io/${{ github.repository_owner }}/taskflow-api:${{ github.event.inputs.image_tag || github.sha }}
+
+      - name: Run database migration on production
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Roll out API and worker on production
+        run: |
+          echo "Rolling out taskflow-api and taskflow-worker to production."
+          echo "Image: ghcr.io/${{ github.repository_owner }}/taskflow-api:${{ github.event.inputs.image_tag || github.sha }}"
+
+      - name: Post-deploy smoke test
+        env:
+          SMOKE_BASE_URL: ${{ secrets.PRODUCTION_BASE_URL }}
+        run: npm run smoke

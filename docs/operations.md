@@ -466,3 +466,42 @@ docker compose logs -f redis
 docker compose exec redis redis-cli ping
 docker compose logs -f worker
 ```
+
+## Migration policy
+
+TaskFlow uses Prisma migrations applied out-of-band by a release job before the
+API/worker rollout (`npx prisma migrate deploy`). Migrations are append-only:
+never edit an applied migration.
+
+1. **Backup before migrate:** take a verified logical/physical backup of the
+   target database (see the restore procedure below).
+2. **Review the migration:** inspect
+   `prisma/migrations/<ts>_*/migration.sql` before applying. Prefer backward-
+   compatible changes (add columns/tables, backfill, then drop) so the previous
+   code version can still run during a rolling rollout.
+3. **Apply:** run `npx prisma migrate deploy` against the target database with
+   `DATABASE_URL` from the secret manager.
+4. **Rollout:** roll API and worker replicas after migration succeeds.
+5. **Rollback / forward:** if migration fails, fix forward or revert the
+   migration commit and re-deploy the previous image; do not manually edit
+   applied migrations.
+
+### Backup and restore procedure
+
+```bash
+# Logical backup (custom format, restorable with pg_restore)
+PGPASSWORD=<password> pg_dump -h <host> -U <user> -d taskflow \
+  -Fc -f taskflow-$(date +%Y%m%d%H%M%S).dump
+
+# Restore into a fresh database
+createdb -h <host> -U <user> taskflow_restore
+PGPASSWORD=<password> pg_restore -h <host> -U <user> -d taskflow_restore -1 taskflow-<ts>.dump
+npx prisma migrate deploy \
+  --database-url postgresql://<user>:<password>@<host>:5432/taskflow_restore
+```
+
+Verify a restore can complete before relying on backups in production; schedule
+regular backups and test restores periodically. Record the last successful
+backup age as an alert signal (see alert thresholds). Full production manifests
+(TLS ingress, probes, resource limits, secrets from a secret manager) live in
+[docs/production-deployment.md](production-deployment.md).

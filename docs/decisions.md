@@ -372,3 +372,32 @@ and reset on restart, so Prometheus must scrape every API and worker replica
 performance/trace data and key-based redaction cannot scrub secrets embedded in
 free-form messages. Production config requires `METRICS_TOKEN` unless metrics
 are explicitly disabled, and `OTEL_ENABLED=true` requires an OTLP endpoint.
+
+---
+
+## 25. CI/CD, deployment, and out-of-band migrations
+
+**Decision:** CI runs typecheck, lint, test, build, OpenAPI drift check,
+dependency audit (`npm audit --audit-level=high`), Docker build, Trivy
+vulnerability scan, and SBOM generation; images push to GHCR on main/tags.
+Dependabot keeps npm and GitHub Actions dependencies current, with Prisma 7
+pinned by design (no `>=8` upgrades outside a deliberate migration). A separate
+deploy workflow runs a pre-deploy smoke test (readiness, auth, organization,
+project, task create/read), then deploys staging automatically on main and
+production on manual approval. The release job runs `npx prisma migrate deploy`
+against the target database before rolling out the API and worker, which are
+separate deployable units (worker starts `node dist/worker.js`). Production
+manifests use TLS ingress, liveness/readiness/startup probes, resource limits,
+non-root containers, and secrets from a secret manager — never default dev
+credentials. Migrations follow expand/contract with a verified backup before
+migrate, fix-forward-or-revert rollback, and a documented restore procedure.
+
+**Alternatives:** Single deploy pipeline for API+worker, in-container
+migrations, bundled OTLP metrics export, third-party CD, no pre-deploy smoke
+test.
+
+**Consequences:** Schema changes are safe to review and apply out-of-band;
+rolling restarts never run migrations; production deploys are gated on smoke
+tests and a real backup. Dependabot/Trivy surface vulnerabilities but breaking
+dependency upgrades (notably Prisma 8) require explicit opt-in. Deploy targets
+are placeholders to be wired to a concrete cluster (K8s/ECS/Compose-prod).

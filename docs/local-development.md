@@ -149,6 +149,14 @@ npx vitest run src/__tests__/integration/occ.test.ts   # one file
 Rate limits are relaxed under `NODE_ENV=test`; test/hook timeouts are 30s
 because of bcrypt cost 12.
 
+## Production deployment
+
+Production manifests (separate API and worker, private Postgres/Redis, TLS
+ingress, probes, resource limits, secrets from a secret manager), migration
+policy, and the backup/restore procedure live in
+[docs/production-deployment.md](production-deployment.md). The post-deploy
+smoke test is `npm run smoke` (requires `SMOKE_BASE_URL` or `--base-url`).
+
 ## OpenAPI
 
 ```bash

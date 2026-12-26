@@ -1,0 +1,59 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/.github/workflows"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      production-dependencies:
+        patterns:
+          - "bcrypt"
+          - "bullmq"
+          - "compression"
+          - "cookie-parser"
+          - "cors"
+          - "dotenv"
+          - "express"
+          - "express-rate-limit"
+          - "helmet"
+          - "hpp"
+          - "ioredis"
+          - "jsonwebtoken"
+          - "morgan"
+          - "multer"
+          - "pg"
+          - "slugify"
+          - "uuid"
+          - "winston"
+          - "zod"
+          - "@opentelemetry/*"
+          - "@prisma/*"
+          - "@sentry/node"
+      dev-dependencies:
+        patterns:
+          - "eslint*"
+          - "prettier"
+          - "typescript"
+          - "vitest"
+          - "tsx"
+          - "prisma"
+    ignore:
+      # Prisma 7 is pinned by design (AGENTS.md: do not bump Prisma majors as a
+      # side effect of another task). Upgrade Prisma only through a deliberate
+      # migration following docs/plans/active/production-readiness-plan.md.
+      - dependency-name: "prisma"
+        versions: [">=8.0.0"]
+      - dependency-name: "@prisma/client"
+        versions: [">=8.0.0"]
+      - dependency-name: "@prisma/adapter-pg"
+        versions: [">=8.0.0"]
