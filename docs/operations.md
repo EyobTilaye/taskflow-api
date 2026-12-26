@@ -16,8 +16,9 @@ the full env-var reference, start with
 
 The API process **never** starts BullMQ workers; run one worker process per
 queue (or one process for all queues, which is the current default). In Compose
-the `worker` service runs `npm run worker` and reaches the services as
-`postgres:5432` / `redis:6379` (the host ports are for host-run processes).
+the `worker` service runs `node dist/worker.js` from the built image and reaches
+the services as `postgres:5432` / `redis:6379` (the host ports are for host-run
+processes).
 
 ```bash
 docker compose up -d postgres redis   # infrastructure only
@@ -43,10 +44,17 @@ without Redis still runs the rest of the suite.
 | `WORKER_CONCURRENCY` | `5` | Jobs processed in parallel per worker. |
 | `WEBHOOK_TIMEOUT_MS` | `5000` | Per-delivery HTTP timeout. |
 | `WEBHOOK_MAX_ATTEMPTS` | `5` | BullMQ attempts for `task.done` deliveries. |
+| `DATABASE_POOL_MAX` | `10` | pg pool size per API/worker process. |
+| `PG_STATEMENT_TIMEOUT_MS` | `15000` | Postgres statement timeout. |
+| `DATABASE_SSL_MODE` | — | Optional `disable` / `require` / `verify-full`; otherwise `DATABASE_URL` `sslmode`. |
+| `SHUTDOWN_TIMEOUT_MS` | `15000` | Graceful drain budget for SIGTERM/SIGINT on API and worker. |
+| `RATE_LIMIT_STORE` | `memory` | Production requires `redis`; memory is dev/test only. |
+| `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key. |
 
 Every value is read through `src/config/env.ts`; never add `process.env`
 reads in feature code. Tests force `REDIS_ENABLED`/`QUEUE_ENABLED` on only when
-`REDIS_URL` is set.
+`REDIS_URL` is set. Boot fails fast on malformed env values or invalid
+production secrets/config (field names only in the error).
 
 ## Health checks
 
@@ -54,12 +62,30 @@ reads in feature code. Tests force `REDIS_ENABLED`/`QUEUE_ENABLED` on only when
   `200 { "status": "ok" }`; use for container restart decisions.
 - `GET /health/ready`, `GET /api/v1/health/ready` — readiness. Runs
   `SELECT 1` against Postgres and `PING` against Redis (when enabled) and returns
-  `200 { "status": "ok", "checks": { "database": "up", "redis": "up" } }`.
+  `200 { "status": "ok", "checks": { "database": "up", "redis": "up", "draining": false } }`.
   Any down dependency returns `503` with `"status": "error"`. With
   `REDIS_ENABLED=false`, Redis reports `"disabled"` and is not a failure.
+  During graceful shutdown `checks.draining` flips to `true` and readiness
+  returns `503` so load balancers stop routing new requests; liveness stays `200`.
 
 Readiness is the only endpoint that checks Redis; liveness never touches the
 database.
+
+## Graceful shutdown and containers
+
+- On `SIGTERM`/`SIGINT`, the API marks itself draining, stops accepting new
+  connections, closes idle keep-alive sockets, and waits up to
+  `SHUTDOWN_TIMEOUT_MS` for in-flight requests before closing BullMQ queues,
+  Redis and Prisma. Duplicate signals are ignored; a drain timeout force-exits
+  non-zero.
+- The worker stops accepting new jobs (`worker.close()`), then closes queues,
+  Redis and Prisma with the same `SHUTDOWN_TIMEOUT_MS` hard deadline.
+- The multi-stage `Dockerfile` builds with dev dependencies, then ships a
+  production-only runtime as the non-root `node` user. The image healthcheck
+  probes `/health/live`; run `npx prisma migrate deploy` from a release job, not
+  from the container command.
+- In Compose, the `worker` service runs the compiled `dist/worker.js` from the
+  production image (its HTTP healthcheck is disabled).
 
 ## Membership cache
 
@@ -180,7 +206,7 @@ and an audit row `webhook.secret_rotated`.
 
 | Symptom | Check |
 | --- | --- |
-| `503` on `/health/ready` | `docker compose ps`; check `checks.database` vs `checks.redis`. |
+| `503` on `/health/ready` | `docker compose ps`; check `checks.database` vs `checks.redis`, and `checks.draining` during shutdown. |
 | Cache never hits | `REDIS_ENABLED` is `true`, and the API log has no `Redis connection error` warnings. |
 | Worker idle | `QUEUE_ENABLED=true`; the worker logs `Worker started` with every queue name. |
 | Emails not sent | Invite the member again and look for `mail.sent` in the worker log; `emails` jobs retry 3 times. |

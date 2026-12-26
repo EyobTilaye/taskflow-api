@@ -57,7 +57,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: npm run worker
+    # The worker does not serve HTTP, so the API image healthcheck does not apply.
+    healthcheck:
+      disable: true
+    command: node dist/worker.js
 
 volumes:
   postgres_data:

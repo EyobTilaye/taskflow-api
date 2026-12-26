@@ -30,16 +30,21 @@ npm run dev
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | — | Required. PostgreSQL connection string. |
+| `DATABASE_URL` | — | Required. PostgreSQL connection string (`?sslmode=require` / `verify-full` enables TLS). |
+| `DATABASE_POOL_MAX` | `10` | Maximum pg pool connections per process. |
+| `PG_STATEMENT_TIMEOUT_MS` | `15000` | Per-statement Postgres timeout. |
+| `DATABASE_SSL_MODE` | — | Optional override: `disable`, `require` or `verify-full`; otherwise URL `sslmode` wins. |
 | `NODE_ENV` | `development` | `test` relaxes rate limits. |
 | `PORT` | `4000` (`.env.example`) / `3000` (code) | Pick one and stay consistent. |
-| `JWT_ACCESS_SECRET` | — | Required. |
-| `JWT_REFRESH_SECRET` | — | Required. |
+| `SHUTDOWN_TIMEOUT_MS` | `15000` | Drain budget for graceful API/worker shutdown before forced exit. |
+| `JWT_ACCESS_SECRET` | — | Required in production: 32+ chars, not a placeholder. |
+| `JWT_REFRESH_SECRET` | — | Required in production: 32+ chars, not a placeholder, and different from access. |
 | `JWT_ACCESS_EXPIRY` | `15m` | Access-token lifetime. |
 | `JWT_REFRESH_EXPIRY` | `7d` | Refresh-token lifetime. |
 | `REQUIRE_EMAIL_VERIFICATION` | `false` | Keep `false` until email delivery exists. |
 | `CORS_ORIGIN` | `http://localhost:3000` | Single allowed origin. |
 | `BCRYPT_SALT_ROUNDS` | `12` | Higher = slower login and tests. |
+| `RATE_LIMIT_STORE` | `memory` | `memory` for dev/test; production requires `redis`. |
 | `RATE_LIMIT_WINDOW_MS` | `900000` | 15 minutes. |
 | `RATE_LIMIT_LOGIN_MAX` | `5` | Per window. |
 | `RATE_LIMIT_REGISTER_MAX` | `3` | Per window. |
@@ -55,8 +60,17 @@ npm run dev
 | `WORKER_CONCURRENCY` | `5` | Jobs processed in parallel per worker. |
 | `WEBHOOK_TIMEOUT_MS` | `5000` | Per-delivery HTTP timeout. |
 | `WEBHOOK_MAX_ATTEMPTS` | `5` | BullMQ attempts for `task.done` deliveries. |
+| `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key (`openssl rand -base64 32`). |
 
 New variables must be added to both `.env.example` and `src/config/env.ts`.
+
+Environment values are validated with Zod when the app boots. Malformed URLs,
+ports, durations, booleans and numbers fail in every environment, and the error
+lists only the offending field names (never values, so secrets do not leak).
+`NODE_ENV=production` additionally fails fast when `DATABASE_URL` is missing,
+either JWT secret is missing/short/placeholder/identical, `RATE_LIMIT_STORE` is
+not `redis`, or `WEBHOOK_ENCRYPTION_KEY` is missing or not a valid 32-byte
+base64 key. See `docs/decisions.md` #19.
 
 ## Tests
 

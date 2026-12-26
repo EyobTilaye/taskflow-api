@@ -242,3 +242,28 @@ index; plans split into `active/` and `completed/`; filenames are kebab-case.
 
 **Consequences:** Discoverable, durable context; requires discipline to prevent
 drift (CI checks `openapi.json`, conventions enforce the rest).
+
+---
+
+## 19. Production config validation, graceful shutdown, slim runtime image
+
+**Decision:** `src/config/env.ts` Zod-validates all env values at boot and
+applies stricter production rules (required `DATABASE_URL`, distinct 32+ char
+non-placeholder JWT secrets, `RATE_LIMIT_STORE=redis`, valid 32-byte base64
+`WEBHOOK_ENCRYPTION_KEY`). Validation errors list field names only. The pg pool
+is bounded (`DATABASE_POOL_MAX`) with `PG_STATEMENT_TIMEOUT_MS` and optional TLS
+(`DATABASE_SSL_MODE` or URL `sslmode`). On signals the API flips readiness to
+draining, drains HTTP connections within `SHUTDOWN_TIMEOUT_MS`, then closes
+queues/Redis/Prisma; the worker applies the same deadline. The `Dockerfile` is
+multi-stage, runs as non-root `node`, ships production dependencies only, and
+migrates out-of-band.
+
+**Alternatives:** Lazy env reads with non-null assertions, default dev secrets in
+production, unlimited pg pools, `process.exit` immediately on signal, single-stage
+root image with dev dependencies.
+
+**Consequences:** Misconfigured deployments fail fast without leaking values;
+in-flight requests finish on deploy and load balancers stop routing during
+drain. Requires a release job for `prisma migrate deploy` (runtime image omits
+the Prisma CLI) and production env to supply the required secrets/store config.
+Shutdown window is capped by `SHUTDOWN_TIMEOUT_MS`; longer requests are cut off.

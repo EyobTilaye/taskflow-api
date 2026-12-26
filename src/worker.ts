@@ -28,13 +28,37 @@ for (const worker of workers) {
   });
 }
 
+let shuttingDown = false;
+
 const shutdown = async (signal: string): Promise<void> => {
+  if (shuttingDown) {
+    logger.warn('Worker shutdown already in progress; ignoring duplicate signal', { signal });
+    return;
+  }
+  shuttingDown = true;
   logger.info(`Worker received ${signal}; shutting down`);
-  await Promise.all(workers.map((worker) => worker.close()));
-  await closeQueues();
-  await closeRedis();
-  await prisma.$disconnect();
-  process.exit(0);
+
+  // Hard deadline for worker.close() and shared-client cleanup.
+  const forceExit = setTimeout(() => {
+    logger.error('Worker shutdown timed out; forcing exit', {
+      timeoutMs: config.shutdown.timeoutMs,
+    });
+    process.exit(1);
+  }, config.shutdown.timeoutMs);
+
+  try {
+    await Promise.all(workers.map((worker) => worker.close()));
+    await closeQueues();
+    await closeRedis();
+    await prisma.$disconnect();
+    clearTimeout(forceExit);
+    logger.info('Worker shutdown complete');
+    process.exit(0);
+  } catch (error) {
+    clearTimeout(forceExit);
+    logger.error('Error during worker shutdown:', error);
+    process.exit(1);
+  }
 };
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
