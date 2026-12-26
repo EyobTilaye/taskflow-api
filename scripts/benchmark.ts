@@ -70,11 +70,33 @@ interface BenchmarkRow {
 
 const PASSWORD = 'Benchmark1';
 
+interface ApiResponse {
+  status: number;
+  body: unknown;
+}
+
+const asRecord = (value: unknown, context: string): Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`${context}: expected an object`);
+  }
+  return value as Record<string, unknown>;
+};
+
+const asString = (value: unknown, context: string): string => {
+  if (typeof value !== 'string') {
+    throw new Error(`${context}: expected a string`);
+  }
+  return value;
+};
+
+const responseData = (body: unknown, context: string): Record<string, unknown> =>
+  asRecord(asRecord(body, `${context} response`).data, `${context} data`);
+
 const api = async (
   method: string,
   path: string,
   options: { token?: string; body?: unknown } = {},
-): Promise<{ status: number; body: any }> => {
+): Promise<ApiResponse> => {
   const headers: Record<string, string> = {};
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   if (options.body !== undefined) headers['content-type'] = 'application/json';
@@ -85,9 +107,9 @@ const api = async (
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const text = await response.text();
-  let body: any = null;
+  let body: unknown = null;
   try {
-    body = text ? JSON.parse(text) : null;
+    body = text ? (JSON.parse(text) as unknown) : null;
   } catch {
     body = text;
   }
@@ -98,7 +120,7 @@ const expectStatus = async (
   method: string,
   path: string,
   options: { token?: string; body?: unknown; expected: number | number[] },
-): Promise<any> => {
+): Promise<unknown> => {
   const response = await api(method, path, options);
   const expected = Array.isArray(options.expected) ? options.expected : [options.expected];
   if (!expected.includes(response.status)) {
@@ -119,21 +141,23 @@ const provision = async (): Promise<Fixture> => {
     body: { email, password: PASSWORD },
     expected: 200,
   });
-  const token = login.data.tokens.accessToken as string;
+  const loginData = responseData(login, 'login');
+  const tokens = asRecord(loginData.tokens, 'login tokens');
+  const token = asString(tokens.accessToken, 'login access token');
 
   const org = await expectStatus('POST', '/api/v1/organizations', {
     token,
     body: { name: `Benchmark Org ${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
     expected: 201,
   });
-  const orgId = org.data.id as string;
+  const orgId = asString(responseData(org, 'organization creation').id, 'organization id');
 
   const project = await expectStatus('POST', `/api/v1/organizations/${orgId}/projects`, {
     token,
     body: { name: `Benchmark Project ${Date.now()}` },
     expected: 201,
   });
-  const projectId = project.data.id as string;
+  const projectId = asString(responseData(project, 'project creation').id, 'project id');
 
   let next = 0;
   let seedError: unknown = null;

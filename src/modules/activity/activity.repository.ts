@@ -41,12 +41,10 @@ export const listByOrganization = async (
   if (params.entityType) where.entityType = params.entityType;
   if (params.entityId) where.entityId = params.entityId;
 
-  const orderBy: any = {};
-  if (params.sort) {
-    orderBy[params.sort] = params.order ?? 'desc';
-  } else {
-    orderBy.createdAt = 'desc';
-  }
+  const orderBy: Prisma.ActivityLogOrderByWithRelationInput =
+    params.sort === 'createdAt'
+      ? { createdAt: params.order ?? 'desc' }
+      : { createdAt: 'desc' };
 
   const [activity, total] = await Promise.all([
     prisma.activityLog.findMany({

@@ -8,7 +8,7 @@ export const create = async (data: {
   description: string | null;
   startDate: Date | null;
   endDate: Date | null;
-  settings: any;
+  settings: Prisma.InputJsonValue;
   createdBy: string;
 }) => {
   return prisma.project.create({
@@ -104,7 +104,7 @@ export const findByOrganization = async (
     order?: 'asc' | 'desc';
   }
 ) => {
-  const where: any = {
+  const where: Prisma.ProjectWhereInput = {
     organizationId,
     deletedAt: null,
   };
@@ -121,11 +121,27 @@ export const findByOrganization = async (
     ];
   }
 
-  const orderBy: any = {};
-  if (params.sort) {
-    orderBy[params.sort] = params.order ?? 'desc';
-  } else {
-    orderBy.createdAt = 'desc';
+  const order = params.order ?? 'desc';
+  let orderBy: Prisma.ProjectOrderByWithRelationInput;
+  switch (params.sort) {
+    case 'updatedAt':
+      orderBy = { updatedAt: order };
+      break;
+    case 'name':
+      orderBy = { name: order };
+      break;
+    case 'key':
+      orderBy = { key: order };
+      break;
+    case 'status':
+      orderBy = { status: order };
+      break;
+    case 'createdAt':
+      orderBy = { createdAt: order };
+      break;
+    default:
+      orderBy = { createdAt: 'desc' };
+      break;
   }
 
   const [projects, total] = await Promise.all([

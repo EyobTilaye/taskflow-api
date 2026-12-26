@@ -38,7 +38,7 @@ export const sendNoContent = (res: Response) => {
 
 export interface SendErrorOptions {
   code?: ApiErrorCode;
-  errors?: any[];
+  errors?: unknown[];
   details?: Record<string, unknown>;
 }
 
@@ -80,7 +80,7 @@ export const sendForbidden = (res: Response, message = 'Forbidden') => {
   return sendError(res, message, 403, { code: 'TENANT_FORBIDDEN' });
 };
 
-export const sendValidationError = (res: Response, errors: any[]) => {
+export const sendValidationError = (res: Response, errors: unknown[]) => {
   return sendError(res, 'Validation error', 400, {
     code: 'VALIDATION_ERROR',
     errors,

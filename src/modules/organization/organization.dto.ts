@@ -61,4 +61,6 @@ export type createOrganizationDto = z.infer<typeof createOrganizationSchema>;
 export type updateOrganizationDto = z.infer<typeof updateOrganizationSchema>;
 export type inviteMemberDto = z.infer<typeof inviteMemberSchema>;
 export type updateMemberRoleDto = z.infer<typeof updateMemberRoleSchema>;
+export type organizationListQueryDto = z.infer<typeof organizationListQuerySchema>;
+export type memberListQueryDto = z.infer<typeof memberListQuerySchema>;
 

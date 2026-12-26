@@ -1,5 +1,6 @@
 
 import bcrypt from 'bcrypt';
+import { User } from '@prisma/client';
 import * as userRepository from './user.repository';
 import { CreateUserInput, UpdateUserInput, UserResponse } from './user.types';
 import { BadRequestError, ConflictError, NotFoundError } from '../../shared/types/errors';
@@ -9,10 +10,10 @@ import { logger } from '../../shared/utils/logger/logger';
 const SALT_ROUNDS = 12;
 
 
-const toUserResponse = (user: any): UserResponse => {
+const toUserResponse = (user: User): UserResponse => {
   // Destructure to remove password
-  const { password, ...safeUser } = user;
-  return safeUser as UserResponse;
+  const { password: _password, ...safeUser } = user;
+  return safeUser;
 };
 
 
@@ -100,7 +101,7 @@ export const updateUser = async (
   }
 
   // 2. Prepare update data
-  const updateData: any = {};
+  const updateData: UpdateUserInput = {};
 
   // Handle name update
   if (data.name !== undefined) {

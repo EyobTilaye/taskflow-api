@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { sendSuccess, sendCreated, sendNoContent } from '../../shared/utils/response';
 import * as taskService from './task.service';
-import { CreateTaskDto, UpdateTaskDto } from './task.dto';
+import { CreateTaskDto, TaskListDto, UpdateTaskDto } from './task.dto';
 
 const getParam = (param: string | string[]): string => {
   if (Array.isArray(param)) {
@@ -29,11 +29,11 @@ export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
 export const listTasks = asyncHandler(async (req: Request, res: Response) => {
   const projectId = getParam(req.params.projectId);
   const { page, limit, status, priority, assigneeId, labelId, search, sort, order } =
-    req.query as any;
+    req.query as unknown as TaskListDto;
 
   const result = await taskService.listTasks(projectId, {
-    page: page ? parseInt(page, 10) : 1,
-    limit: limit ? parseInt(limit, 10) : 10,
+    page,
+    limit,
     status,
     priority,
     assigneeId,

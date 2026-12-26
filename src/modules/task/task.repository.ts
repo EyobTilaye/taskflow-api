@@ -100,11 +100,27 @@ export const findByProject = async (
     ];
   }
 
-  const orderBy: any = {};
-  if (params.sort) {
-    orderBy[params.sort] = params.order ?? 'desc';
-  } else {
-    orderBy.createdAt = 'desc';
+  const direction = params.order ?? 'desc';
+  let orderBy: Prisma.TaskOrderByWithRelationInput;
+  switch (params.sort) {
+    case 'updatedAt':
+      orderBy = { updatedAt: direction };
+      break;
+    case 'title':
+      orderBy = { title: direction };
+      break;
+    case 'priority':
+      orderBy = { priority: direction };
+      break;
+    case 'dueDate':
+      orderBy = { dueDate: direction };
+      break;
+    case 'createdAt':
+      orderBy = { createdAt: direction };
+      break;
+    default:
+      orderBy = { createdAt: 'desc' };
+      break;
   }
 
   const [tasks, total] = await Promise.all([

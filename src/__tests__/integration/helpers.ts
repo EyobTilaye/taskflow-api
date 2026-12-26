@@ -4,6 +4,29 @@ import { app } from '../../app';
 
 export const PASSWORD = 'Password1';
 
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+/** Invoke a supertest request with a runtime-selected HTTP method. */
+export const requestWithMethod = (method: HttpMethod, path: string): request.Test => {
+  const agent = request(app);
+  switch (method) {
+    case 'get':
+      return agent.get(path);
+    case 'post':
+      return agent.post(path);
+    case 'put':
+      return agent.put(path);
+    case 'patch':
+      return agent.patch(path);
+    case 'delete':
+      return agent.delete(path);
+    default: {
+      const exhaustive: never = method;
+      throw new Error(`Unsupported HTTP method: ${String(exhaustive)}`);
+    }
+  }
+};
+
 export interface TestUser {
   id: string;
   email: string;

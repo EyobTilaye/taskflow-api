@@ -94,11 +94,24 @@ export const update = async(id: string, data: Partial<Organization>): Promise<Or
 
 
 export const findByUserId = async (userId: string, sort?: string, order?: 'asc' | 'desc') => {
-  const orderBy: any = {};
-  if (sort) {
-    orderBy[sort] = order ?? 'desc';
-  } else {
-    orderBy.createdAt = 'desc';
+  const direction = order ?? 'desc';
+  let orderBy: Prisma.OrganizationOrderByWithRelationInput;
+  switch (sort) {
+    case 'updatedAt':
+      orderBy = { updatedAt: direction };
+      break;
+    case 'name':
+      orderBy = { name: direction };
+      break;
+    case 'slug':
+      orderBy = { slug: direction };
+      break;
+    case 'createdAt':
+      orderBy = { createdAt: direction };
+      break;
+    default:
+      orderBy = { createdAt: 'desc' };
+      break;
   }
 
   return prisma.organization.findMany({
@@ -115,11 +128,24 @@ export const findByUserId = async (userId: string, sort?: string, order?: 'asc' 
 };
 
 export const getMembers = async (organizationId: string, sort?: string, order?: 'asc' | 'desc') => {
-  const orderBy: any = {};
-  if (sort) {
-    orderBy[sort] = order ?? 'desc';
-  } else {
-    orderBy.joinedAt = 'desc';
+  const direction = order ?? 'desc';
+  let orderBy: Prisma.MembershipOrderByWithRelationInput;
+  switch (sort) {
+    case 'role':
+      orderBy = { role: direction };
+      break;
+    case 'createdAt':
+      orderBy = { createdAt: direction };
+      break;
+    case 'updatedAt':
+      orderBy = { updatedAt: direction };
+      break;
+    case 'joinedAt':
+      orderBy = { joinedAt: direction };
+      break;
+    default:
+      orderBy = { joinedAt: 'desc' };
+      break;
   }
 
   return prisma.membership.findMany({

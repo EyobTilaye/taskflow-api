@@ -29,7 +29,7 @@ export const errorCodeForStatus = (statusCode: number): ApiErrorCode => {
 
 export interface AppErrorOptions {
   code?: ApiErrorCode;
-  errors?: any[];
+  errors?: unknown[];
   details?: Record<string, unknown>;
   isOperational?: boolean;
 }
@@ -37,7 +37,7 @@ export interface AppErrorOptions {
 export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: ApiErrorCode;
-  public readonly errors?: any[];
+  public readonly errors?: unknown[];
   public readonly details?: Record<string, unknown>;
   public readonly isOperational: boolean;
 
@@ -55,7 +55,7 @@ export class AppError extends Error {
 
 
 export class ValidationError extends AppError {
-  constructor(errors: any[], details?: Record<string, unknown>) {
+  constructor(errors: unknown[], details?: Record<string, unknown>) {
     super('Validation failed', 400, { code: 'VALIDATION_ERROR', errors, details });
     this.name = 'ValidationError';
   }
@@ -116,11 +116,26 @@ export class StaleVersionError extends ConflictError {
 }
 
 
+const originalErrorMessage = (originalError: unknown): string | undefined => {
+  if (originalError === undefined) return undefined;
+  if (originalError instanceof Error) return originalError.message;
+  if (
+    typeof originalError === 'object' &&
+    originalError !== null &&
+    'message' in originalError &&
+    typeof originalError.message === 'string'
+  ) {
+    return originalError.message;
+  }
+  return String(originalError);
+};
+
 export class DatabaseError extends AppError {
-  constructor(message: string = 'Database error', originalError?: any) {
+  constructor(message: string = 'Database error', originalError?: unknown) {
+    const detail = originalErrorMessage(originalError);
     super(message, 500, {
       code: 'INTERNAL',
-      errors: originalError ? [originalError.message] : undefined,
+      errors: detail === undefined ? undefined : [detail],
     });
     this.name = 'DatabaseError';
   }

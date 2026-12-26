@@ -49,7 +49,8 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
   `src/shared/middleware/tenant.ts` before touching data. Never trust ids from
   the client.
 - Authorize with `PERMISSIONS` + `can()`. Never compare role strings in
-  handlers. (Known debt: `project.service.ts` still hardcodes roles — do not copy it.)
+  handlers. Hierarchical rules `can()` cannot express (owner immutability; only
+  the owner may promote to / remove an ADMIN) stay explicit and documented.)
 - Foreign and missing resources both return **404**, never 403 (no enumeration).
 - Soft delete: every query filters `deletedAt: null`. Use the `IncludingDeleted`
   resolvers only for restore / permanent delete.
@@ -127,7 +128,6 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 
 ## Known debt — do not "fix" silently
 
-- `project.service.ts` hardcodes role arrays (should use `PERMISSIONS`).
 - Status-transition / permission checks run outside the OCC transaction
   (TOCTOU window).
 - Rate limiting is in-memory (single-instance); Redis backs the cache and

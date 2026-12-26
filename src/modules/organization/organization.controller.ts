@@ -1,7 +1,13 @@
 import { asyncHandler } from "../../shared/middleware/asyncHandler";
 import {Request, Response} from "express";
 import { sendSuccess, sendCreated, sendNoContent } from "../../shared/utils/response";
-import { createOrganizationDto } from "./organization.dto";
+import {
+  createOrganizationDto,
+  updateOrganizationDto,
+  updateMemberRoleDto,
+  organizationListQueryDto,
+  memberListQueryDto,
+} from "./organization.dto";
 import * as organizationService from "./organization.service";
 import { InviteMemberInput } from "./organization.type";
 
@@ -37,7 +43,7 @@ export const updateOrganization = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params as {id: string};
     const userId = req.user!.userId;
-    const data = req.body as any;
+    const data = req.body as updateOrganizationDto;
 
     const organization = await organizationService.updateOrganization(id,userId,data);
     
@@ -58,8 +64,8 @@ export const deleteOrganization = asyncHandler(
 
 export const getUserOrganizations = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!.userId;
-  const { sort, order } = req.query;
-  const organizations = await organizationService.getUserOrganizations(userId, sort as string, order as 'asc' | 'desc');
+  const { sort, order } = req.query as unknown as organizationListQueryDto;
+  const organizations = await organizationService.getUserOrganizations(userId, sort, order);
   sendSuccess(res, organizations, 'Organizations retrieved successfully');
 });
 
@@ -76,8 +82,8 @@ export const inviteMember = asyncHandler(async (req: Request, res: Response) => 
 // Get organization members
 export const getMembers = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params as {id: string};
-  const { sort, order } = req.query;
-  const members = await organizationService.getMembers(id, sort as string, order as 'asc' | 'desc');
+  const { sort, order } = req.query as unknown as memberListQueryDto;
+  const members = await organizationService.getMembers(id, sort, order);
   sendSuccess(res, members, 'Members retrieved successfully');
 });
 
@@ -85,7 +91,7 @@ export const getMembers = asyncHandler(async (req: Request, res: Response) => {
 export const updateMemberRole = asyncHandler(async (req: Request, res: Response) => {
   const { id, userId: targetUserId } = req.params as {id: string, userId: string};
   const adminId = req.user!.userId;
-  const { role } = req.body;
+  const { role } = req.body as updateMemberRoleDto;
 
   const membership = await organizationService.updateMemberRole(id, adminId, targetUserId, role);
   sendSuccess(res, membership, 'Member role updated successfully');

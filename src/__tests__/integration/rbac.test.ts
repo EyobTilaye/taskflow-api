@@ -1,6 +1,4 @@
-import request from 'supertest';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { app } from '../../app';
 import {
   assertTestDatabase,
   createMember,
@@ -9,6 +7,7 @@ import {
   createTask,
   getTask,
   registerAndLogin,
+  requestWithMethod,
   TestUser,
   updateTask,
 } from './helpers';
@@ -30,7 +29,7 @@ describe('role matrix', () => {
 
   const as = (user: TestUser) => `Bearer ${user.token}`;
   const bearer = (user: TestUser, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string) =>
-    (request(app) as any)[method](path).set('authorization', as(user));
+    requestWithMethod(method, path).set('authorization', as(user));
 
   beforeAll(async () => {
     assertTestDatabase();

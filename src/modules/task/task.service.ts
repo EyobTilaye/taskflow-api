@@ -141,7 +141,7 @@ export const createTask = async (
     dueDate: data.dueDate ?? null,
     estimatedHours: data.estimatedHours ?? null,
     actualHours: data.actualHours ?? null,
-  } as any);
+  });
 
   logger.info(`Task created: ${task.title}`, { taskId: task.id, projectId, creatorId });
 
@@ -219,7 +219,7 @@ export const updateTask = async (
   // Permission and transition checks happen above; inside the transaction the
   // conditional update and the audit rows commit or roll back together.
   const updated = await prisma.$transaction(async (tx) => {
-    const row = await repository.updateWithVersion(tx, taskId, expectedVersion, patch as any);
+    const row = await repository.updateWithVersion(tx, taskId, expectedVersion, patch);
     for (const entry of entries) {
       await activityRepository.record(tx, {
         organizationId,
