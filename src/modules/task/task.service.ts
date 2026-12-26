@@ -5,11 +5,12 @@ import * as activityRepository from '../activity/activity.repository';
 import * as projectRepository from '../project/project.repository';
 import * as organizationRepository from '../organization/organization.repository';
 import * as labelRepository from '../label/label.repository';
+import * as webhookRepository from '../webhook/webhook.repository';
 import { CreateTaskInput, TaskListParams, TaskResponse, UpdateTaskInput } from './task.type';
 import { AuthorizationError, BadRequestError, NotFoundError } from '../../shared/types/errors';
 import { PERMISSIONS, can } from '../../shared/auth/permissions';
 import { enqueueProjectMetrics } from '../../jobs/metrics.job';
-import { enqueueTaskDoneWebhook } from '../../jobs/webhook.job';
+import { enqueueWebhookOutbox } from '../../jobs/webhook.job';
 import { invalidateProjectMetrics } from '../project/project.metrics';
 import { logger } from '../../shared/utils/logger/logger';
 import { PaginatedResponse } from '../../shared/types';
@@ -245,21 +246,33 @@ export const updateTask = async (
       });
     }
 
-    return { updated, organizationId, projectId: task.projectId, movedToDone };
+    let outboxEventId: string | undefined;
+    if (movedToDone) {
+      const outboxEvent = await webhookRepository.createOutboxEvent(tx, {
+        organizationId,
+        event: 'task.done',
+        payload: {
+          event: 'task.done',
+          organizationId,
+          projectId: task.projectId,
+          task: { id: taskId, title: updated.title },
+          actorId: actor.userId,
+          occurredAt: new Date().toISOString(),
+        },
+      });
+      outboxEventId = outboxEvent.id;
+    }
+
+    return { updated, organizationId, projectId: task.projectId, outboxEventId };
   });
 
-  const { updated, organizationId, projectId, movedToDone } = result;
+  const { updated, projectId, outboxEventId } = result;
   logger.info(`Task updated: ${updated.id}`, { taskId, changes: Object.keys(data) });
 
-  // After commit only: an enqueue failure must not roll back a successful update.
-  if (movedToDone) {
-    await enqueueTaskDoneWebhook({
-      organizationId,
-      projectId,
-      taskId,
-      title: updated.title,
-      actorId: actor.userId,
-    });
+  // After commit only: an enqueue failure must not roll back a successful
+  // update; the persisted outbox row is picked up by the worker sweeper.
+  if (outboxEventId) {
+    await enqueueWebhookOutbox(outboxEventId);
   }
 
   await invalidateProjectMetrics(projectId);

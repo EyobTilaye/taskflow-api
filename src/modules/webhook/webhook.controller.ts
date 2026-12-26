@@ -2,7 +2,12 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
 import { sendSuccess, sendCreated, sendNoContent } from '../../shared/utils/response';
 import * as webhookService from './webhook.service';
-import { CreateWebhookDto, UpdateWebhookDto, WebhookListDto } from './webhook.dto';
+import {
+  CreateWebhookDto,
+  UpdateWebhookDto,
+  WebhookDeliveryListDto,
+  WebhookListDto,
+} from './webhook.dto';
 
 const getParam = (param: string | string[]): string => {
   if (Array.isArray(param)) {
@@ -63,4 +68,13 @@ export const rotateWebhookSecret = asyncHandler(async (req: Request, res: Respon
     req.user!.userId,
   );
   sendSuccess(res, result, 'Webhook secret rotated successfully');
+});
+
+export const listWebhookDeliveries = asyncHandler(async (req: Request, res: Response) => {
+  const organizationId = getParam(req.params.organizationId);
+  const webhookId = getParam(req.params.id);
+  const query = req.query as unknown as WebhookDeliveryListDto;
+
+  const result = await webhookService.listWebhookDeliveries(webhookId, organizationId, query);
+  sendSuccess(res, result, 'Webhook deliveries retrieved successfully');
 });

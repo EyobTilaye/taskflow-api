@@ -5,6 +5,7 @@ import { createMetricsWorker } from './jobs/metrics.worker';
 import { createMaintenanceWorker } from './jobs/maintenance.worker';
 import { scheduleMaintenance } from './jobs/maintenance.job';
 import { createWebhookWorker } from './jobs/webhook.worker';
+import { scheduleWebhookOutboxSweeper } from './jobs/webhook.job';
 import { closeQueues } from './lib/queue';
 import { prisma } from './lib/prisma';
 import { closeRedis } from './lib/redis';
@@ -72,5 +73,6 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
 void scheduleMaintenance();
+void scheduleWebhookOutboxSweeper();
 
 logger.info('Worker started', { workers: workers.map((worker) => worker.name) });

@@ -72,6 +72,13 @@ npm run dev
 
 New variables must be added to both `.env.example` and `src/config/env.ts`.
 
+Webhook secrets are encrypted at rest with AES-256-GCM using
+`WEBHOOK_ENCRYPTION_KEY` (production requires it). Local development/tests fall
+back to a fixed non-production key so the suite runs without secrets. After
+changing the key over existing rows or migrating legacy plaintext secret rows,
+run `npm run webhooks:backfill-secrets` before starting the API/worker; the
+worker refuses rows still marked `secretEncrypted=false`.
+
 Environment values are validated with Zod when the app boots. Malformed URLs,
 ports, durations, booleans and numbers fail in every environment, and the error
 lists only the offending field names (never values, so secrets do not leak).

@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "benchmark": "tsx scripts/benchmark.ts",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
-    "prisma": "prisma"
+    "prisma": "prisma",
+    "webhooks:backfill-secrets": "tsx scripts/backfill-webhook-secrets.ts"
   },
   "keywords": [],
   "author": "",

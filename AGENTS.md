@@ -131,9 +131,11 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 - Cache invalidation is best-effort: a failed Redis delete can serve a stale
   membership until its 60s TTL, and read-after-invalidate can briefly
   repopulate a stale value.
-- Webhook delivery is at-least-once: a retried job re-sends to every active
-  endpoint, including ones that already succeeded.
-- Webhook URL validation rejects literal loopback/private/link-local hosts and
-  non-HTTP schemes, but DNS names can still rebind to a private address.
+- Webhook delivery is at-least-once: if an endpoint returns 2xx but the worker
+  crashes before persisting SUCCESS, a retry sends the same delivery id again;
+  endpoints already marked SUCCESS are skipped.
+- The outbox sweeper can race a delayed BullMQ retry for the same event; the
+  unique delivery row is reused, but a rare duplicate POST with the same
+  `x-taskflow-delivery` id is possible when both paths run concurrently.
 - Idempotency replay is persisted before the response is flushed.
 - Docs (`system-design.md`, `database-design.md`, `openapi.json`) can drift.

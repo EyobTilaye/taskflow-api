@@ -2,8 +2,12 @@ import request from 'supertest';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Job } from 'bullmq';
 import { app } from '../../app';
-import { processWebhookJob } from '../../jobs/webhook.worker';
-import { TaskDoneWebhookJob } from '../../jobs/webhook.job';
+import {
+  dispatchOutboxEvent,
+  processWebhookJob,
+  sweepOutbox,
+  type WebhookSender,
+} from '../../jobs/webhook.worker';
 import { prisma } from '../../lib/prisma';
 import { signWebhookPayload, verifyWebhookSignature } from '../../shared/utils/webhook-signature';
 import {
@@ -13,8 +17,6 @@ import {
   TestUser,
 } from './helpers';
 
-// Registering the owner is the only auth call in this suite; a local `.env`
-// may still set production-style limits.
 process.env.RATE_LIMIT_REGISTER_MAX = '1000';
 process.env.RATE_LIMIT_LOGIN_MAX = '1000';
 
@@ -38,15 +40,37 @@ const createEndpoint = async (
   return res.body.data as CreatedEndpoint;
 };
 
-const taskDoneJob = (data: TaskDoneWebhookJob, attemptsMade = 0): Job =>
-  ({ name: 'task.done', data, attemptsMade }) as unknown as Job;
+const createOutboxEvent = async (organizationId: string, overrides: Record<string, unknown> = {}) =>
+  prisma.outboxEvent.create({
+    data: {
+      organizationId,
+      event: 'task.done',
+      payload: {
+        event: 'task.done',
+        organizationId,
+        projectId: 'project-1',
+        task: { id: 'task-1', title: 'Ship the webhook outbox' },
+        actorId: 'actor-1',
+        occurredAt: new Date().toISOString(),
+      },
+      ...overrides,
+    },
+  });
 
-const jsonResponse = (body: string, status: number): Response => new Response(body, { status });
+const recordSender = (
+  response: { statusCode: number; body: string } = { statusCode: 200, body: 'ok' },
+) => {
+  const calls: Array<{ url: string; request: Parameters<WebhookSender>[1] }> = [];
+  const send: WebhookSender = vi.fn(async (url, request) => {
+    calls.push({ url, request });
+    return response;
+  });
+  return { send, calls };
+};
 
 /**
- * Slice P3-10 acceptance: signed task.done delivery, delivery rows for success
- * and failure, and inactive endpoints skipped. No Redis or Worker is started;
- * the processor is called directly like the email-worker unit test.
+ * Outbox delivery worker: signed task.done delivery, stable delivery ids
+ * across retries, secret decryption at send time, and sweeper recovery.
  */
 describe('webhook delivery worker', () => {
   let owner: TestUser;
@@ -57,108 +81,106 @@ describe('webhook delivery worker', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it('delivers a signed task.done event and records a SUCCESS delivery', async () => {
+  it('delivers a signed task.done event and marks the outbox row processed', async () => {
     const org = await createOrganization(owner.token, `Hook Worker Success ${Date.now()}`);
     const endpoint = await createEndpoint(owner, org, {
       url: 'https://example.com/hooks/task-done',
     });
+    const outbox = await createOutboxEvent(org);
+    const { send, calls } = recordSender();
 
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse('ok', 200)));
-    vi.stubGlobal('fetch', fetchMock);
+    await dispatchOutboxEvent(outbox.id, { deps: { send } });
 
-    const data: TaskDoneWebhookJob = {
-      organizationId: org,
-      projectId: 'project-1',
-      taskId: 'task-1',
-      title: 'Ship the webhook worker',
-      actorId: owner.id,
-    };
-
-    await processWebhookJob(taskDoneJob(data));
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(calls).toHaveLength(1);
+    const [{ url, request }] = calls;
     expect(url).toBe(endpoint.url);
-    expect(init.method).toBe('POST');
-
-    const headers = init.headers as Record<string, string>;
-    const timestamp = headers['x-taskflow-timestamp'];
-    const body = init.body as string;
-
-    expect(headers['content-type']).toBe('application/json');
-    expect(headers['x-taskflow-event']).toBe('task.done');
-    expect(headers['x-taskflow-delivery']).toBeTruthy();
-    expect(headers['x-taskflow-signature']).toBe(
-      `sha256=${signWebhookPayload(endpoint.secret, timestamp, body)}`,
+    expect(request.method).toBe('POST');
+    expect(request.headers['content-type']).toBe('application/json');
+    expect(request.headers['x-taskflow-event']).toBe('task.done');
+    expect(request.headers['x-taskflow-timestamp']).toBeTruthy();
+    expect(request.headers['x-taskflow-signature']).toBe(
+      `sha256=${signWebhookPayload(
+        endpoint.secret,
+        request.headers['x-taskflow-timestamp'],
+        request.body,
+      )}`,
     );
     expect(
       verifyWebhookSignature(
         endpoint.secret,
-        timestamp,
-        body,
-        headers['x-taskflow-signature'].replace('sha256=', ''),
+        request.headers['x-taskflow-timestamp'],
+        request.body,
+        request.headers['x-taskflow-signature'].replace('sha256=', ''),
       ),
     ).toBe(true);
-
-    expect(JSON.parse(body)).toMatchObject({
+    expect(JSON.parse(request.body)).toMatchObject({
       event: 'task.done',
       organizationId: org,
-      projectId: data.projectId,
-      task: { id: data.taskId, title: data.title },
-      actorId: owner.id,
+      task: { id: 'task-1' },
     });
 
     const delivery = await prisma.webhookDelivery.findFirst({
-      where: { endpointId: endpoint.id },
+      where: { endpointId: endpoint.id, outboxEventId: outbox.id },
     });
     expect(delivery?.status).toBe('SUCCESS');
     expect(delivery?.responseStatus).toBe(200);
+    expect(delivery?.responseBody).toBe('ok');
     expect(delivery?.attempts).toBe(1);
     expect(delivery?.deliveredAt).not.toBeNull();
+    expect(request.headers['x-taskflow-delivery']).toBe(delivery?.id);
+
+    const processed = await prisma.outboxEvent.findUnique({ where: { id: outbox.id } });
+    expect(processed?.processedAt).not.toBeNull();
+    expect(processed?.attempts).toBe(1);
   });
 
-  it('records a FAILED delivery and rethrows when the endpoint errors', async () => {
-    const org = await createOrganization(owner.token, `Hook Worker Failure ${Date.now()}`);
+  it('reuses the same delivery id and row across retries', async () => {
+    const org = await createOrganization(owner.token, `Hook Worker Retry ${Date.now()}`);
     const endpoint = await createEndpoint(owner, org, {
-      url: 'https://example.com/hooks/failing',
+      url: 'https://example.com/hooks/retry',
     });
-
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse('boom', 500)));
-    vi.stubGlobal('fetch', fetchMock);
+    const outbox = await createOutboxEvent(org);
+    const failing = recordSender({ statusCode: 500, body: 'boom' });
 
     await expect(
-      processWebhookJob(
-        taskDoneJob({
-          organizationId: org,
-          projectId: 'project-2',
-          taskId: 'task-2',
-          title: 'Fail the webhook',
-          actorId: owner.id,
-        }),
-      ),
+      dispatchOutboxEvent(outbox.id, { deps: { send: failing.send } }),
     ).rejects.toThrow('1 webhook delivery attempt(s) failed');
 
-    const delivery = await prisma.webhookDelivery.findFirst({
-      where: { endpointId: endpoint.id },
+    const first = await prisma.webhookDelivery.findFirstOrThrow({
+      where: { endpointId: endpoint.id, outboxEventId: outbox.id },
     });
-    expect(delivery?.status).toBe('FAILED');
-    expect(delivery?.lastError).toBe('Webhook responded 500');
-    expect(delivery?.attempts).toBe(1);
-    expect(delivery?.responseStatus).toBe(500);
-    expect(delivery?.responseBody).toBe('boom');
+    expect(first.status).toBe('FAILED');
+    expect(first.attempts).toBe(1);
+    expect(first.responseStatus).toBe(500);
+    expect(first.lastError).toBe('Webhook responded 500');
+    expect(failing.calls[0].request.headers['x-taskflow-delivery']).toBe(first.id);
+
+    const pending = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: outbox.id } });
+    expect(pending.processedAt).toBeNull();
+    expect(pending.attempts).toBe(1);
+
+    const succeeding = recordSender();
+    await dispatchOutboxEvent(outbox.id, { deps: { send: succeeding.send } });
+
+    const rows = await prisma.webhookDelivery.findMany({
+      where: { endpointId: endpoint.id, outboxEventId: outbox.id },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(first.id);
+    expect(rows[0].status).toBe('SUCCESS');
+    expect(rows[0].attempts).toBe(2);
+    expect(succeeding.calls[0].request.headers['x-taskflow-delivery']).toBe(first.id);
+
+    const processed = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: outbox.id } });
+    expect(processed.processedAt).not.toBeNull();
   });
 
-  it('skips inactive and soft-deleted endpoints', async () => {
+  it('skips inactive and soft-deleted endpoints and marks the event processed', async () => {
     const org = await createOrganization(owner.token, `Hook Worker Inactive ${Date.now()}`);
-    const inactive = await createEndpoint(owner, org, {
+    await createEndpoint(owner, org, {
       url: 'https://example.com/hooks/inactive',
       active: false,
     });
@@ -169,27 +191,96 @@ describe('webhook delivery worker', () => {
       where: { id: deleted.id },
       data: { deletedAt: new Date() },
     });
+    const outbox = await createOutboxEvent(org);
+    const { send, calls } = recordSender();
 
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse('ok', 200)));
-    vi.stubGlobal('fetch', fetchMock);
+    await dispatchOutboxEvent(outbox.id, { deps: { send } });
 
-    await processWebhookJob(
-      taskDoneJob({
-        organizationId: org,
-        projectId: 'project-3',
-        taskId: 'task-3',
-        title: 'Nobody is listening',
-        actorId: owner.id,
-      }),
-    );
-
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
     expect(
       await prisma.webhookDelivery.count({
-        where: { endpointId: { in: [inactive.id, deleted.id] } },
+        where: { endpointId: deleted.id, outboxEventId: outbox.id },
       }),
     ).toBe(0);
+    expect(
+      (await prisma.outboxEvent.findUniqueOrThrow({ where: { id: outbox.id } })).processedAt,
+    ).not.toBeNull();
+  });
+
+  it('refuses legacy plaintext secrets instead of decrypting them', async () => {
+    const org = await createOrganization(owner.token, `Hook Worker Legacy ${Date.now()}`);
+    const endpoint = await prisma.webhookEndpoint.create({
+      data: {
+        organizationId: org,
+        url: 'https://example.com/hooks/legacy',
+        secret: 'plaintext-legacy-secret',
+        secretEncrypted: false,
+      },
+    });
+    const outbox = await createOutboxEvent(org);
+    const { send, calls } = recordSender();
+
+    await dispatchOutboxEvent(outbox.id, { deps: { send } });
+
+    expect(calls).toHaveLength(0);
+    const delivery = await prisma.webhookDelivery.findFirstOrThrow({
+      where: { endpointId: endpoint.id, outboxEventId: outbox.id },
+    });
+    expect(delivery.status).toBe('FAILED');
+    expect(delivery.lastError).toBe('Webhook secret is not encrypted');
+  });
+
+  it('sweeper claims aged unprocessed events and dispatches them', async () => {
+    const org = await createOrganization(owner.token, `Hook Worker Sweep ${Date.now()}`);
+    const endpoint = await createEndpoint(owner, org, {
+      url: 'https://example.com/hooks/sweep',
+    });
+    const old = await prisma.outboxEvent.create({
+      data: {
+        organizationId: org,
+        event: 'task.done',
+        payload: {
+          event: 'task.done',
+          organizationId: org,
+          projectId: 'p',
+          task: { id: 't', title: 'Swept' },
+          actorId: owner.id,
+          occurredAt: new Date().toISOString(),
+        },
+        createdAt: new Date('2000-01-01T00:00:00.000Z'),
+      },
+    });
+    const { send, calls } = recordSender();
+
+    const claimed = await sweepOutbox(new Date(), 0, { send });
+    expect(claimed).toBeGreaterThanOrEqual(1);
+    expect(calls.some((call) => call.url === endpoint.url)).toBe(true);
+
+    const processed = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: old.id } });
+    expect(processed.processedAt).not.toBeNull();
+    expect(processed.attempts).toBe(1);
+    const delivery = await prisma.webhookDelivery.findFirstOrThrow({
+      where: { outboxEventId: old.id, endpointId: endpoint.id },
+    });
+    expect(delivery.status).toBe('SUCCESS');
+  });
+
+  it('processes outbox.dispatch jobs and ignores unknown job names', async () => {
+    const org = await createOrganization(owner.token, `Hook Worker Job ${Date.now()}`);
+    const outbox = await createOutboxEvent(org); // no endpoints -> no network
+    const job = {
+      name: 'outbox.dispatch',
+      data: { outboxEventId: outbox.id },
+      attemptsMade: 0,
+    } as unknown as Job;
+
+    await processWebhookJob(job);
+
+    expect(
+      (await prisma.outboxEvent.findUniqueOrThrow({ where: { id: outbox.id } })).processedAt,
+    ).not.toBeNull();
+
+    const unknown = { name: 'other', data: {} } as unknown as Job;
+    await expect(processWebhookJob(unknown)).resolves.toBeUndefined();
   });
 });

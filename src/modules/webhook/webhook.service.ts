@@ -4,6 +4,8 @@ import * as activityRepository from '../activity/activity.repository';
 import type { RecordActivityInput } from '../activity/activity.types';
 import type { CreateWebhookDto, UpdateWebhookDto } from './webhook.dto';
 import type {
+  WebhookDeliveryListParams,
+  WebhookDeliveryResponse,
   WebhookEndpoint,
   WebhookEndpointResponse,
   WebhookEndpointWithSecret,
@@ -15,15 +17,32 @@ import { NotFoundError } from '../../shared/types/errors';
 import { PaginatedResponse } from '../../shared/types';
 import { buildPaginatedResponse } from '../../shared/utils/pagination';
 import { logger } from '../../shared/utils/logger/logger';
+import { encryptWebhookSecret } from '../../shared/utils/webhook-secrets';
+import type { WebhookDelivery } from '@prisma/client';
 
 const WEBHOOK_ENTITY_TYPE: RecordActivityInput['entityType'] = 'webhook';
 
 const NOT_FOUND = 'Webhook endpoint';
 
 const toWebhookResponse = (endpoint: WebhookEndpoint): WebhookEndpointResponse => {
-  const { secret: _secret, deletedAt: _deletedAt, ...rest } = endpoint;
+  const { secret: _secret, secretEncrypted: _secretEncrypted, deletedAt: _deletedAt, ...rest } = endpoint;
   return rest;
 };
+
+const toDeliveryResponse = (delivery: WebhookDelivery): WebhookDeliveryResponse => ({
+  id: delivery.id,
+  endpointId: delivery.endpointId,
+  outboxEventId: delivery.outboxEventId,
+  event: delivery.event,
+  payload: delivery.payload,
+  status: delivery.status,
+  responseStatus: delivery.responseStatus,
+  responseBody: delivery.responseBody,
+  attempts: delivery.attempts,
+  lastError: delivery.lastError,
+  createdAt: delivery.createdAt,
+  deliveredAt: delivery.deliveredAt,
+});
 
 export const createWebhookEndpoint = async (
   organizationId: string,
@@ -33,11 +52,14 @@ export const createWebhookEndpoint = async (
   // Secrets are shown exactly once: on create and on rotation.
   const secret = randomBytes(32).toString('hex');
 
+  const encryptedSecret = encryptWebhookSecret(secret);
+
   const endpoint = await prisma.$transaction(async (tx) => {
     const created = await webhookRepository.create(tx, {
       organizationId,
       url: data.url,
-      secret,
+      secret: encryptedSecret,
+      secretEncrypted: true,
       events: data.events,
       active: data.active ?? true,
     });
@@ -155,9 +177,10 @@ export const rotateWebhookSecret = async (
   }
 
   const secret = randomBytes(32).toString('hex');
+  const encryptedSecret = encryptWebhookSecret(secret);
 
   await prisma.$transaction(async (tx) => {
-    await webhookRepository.update(tx, id, { secret });
+    await webhookRepository.update(tx, id, { secret: encryptedSecret, secretEncrypted: true });
 
     await activityRepository.record(tx, {
       organizationId,
@@ -171,4 +194,28 @@ export const rotateWebhookSecret = async (
 
   logger.info(`Webhook secret rotated: ${id}`, { webhookId: id, organizationId, actorId });
   return { id, secret };
+};
+
+export const listWebhookDeliveries = async (
+  webhookId: string,
+  organizationId: string,
+  params: WebhookDeliveryListParams,
+): Promise<PaginatedResponse<WebhookDeliveryResponse>> => {
+  const existing = await webhookRepository.findByIdInOrganization(webhookId, organizationId);
+  if (!existing) {
+    throw new NotFoundError(NOT_FOUND);
+  }
+
+  const page = params.page || 1;
+  const limit = Math.min(params.limit || 20, 100);
+  const skip = (page - 1) * limit;
+
+  const { deliveries, total } = await webhookRepository.findDeliveriesByEndpoint(webhookId, {
+    skip,
+    take: limit,
+    status: params.status,
+    event: params.event,
+  });
+
+  return buildPaginatedResponse(deliveries.map(toDeliveryResponse), total, page, limit);
 };

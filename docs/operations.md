@@ -49,7 +49,7 @@ without Redis still runs the rest of the suite.
 | `DATABASE_SSL_MODE` | — | Optional `disable` / `require` / `verify-full`; otherwise `DATABASE_URL` `sslmode`. |
 | `SHUTDOWN_TIMEOUT_MS` | `15000` | Graceful drain budget for SIGTERM/SIGINT on API and worker. |
 | `RATE_LIMIT_STORE` | `memory` | Production requires `redis`; memory is dev/test only. Redis errors reject rate-limited requests with `503 SERVICE_UNAVAILABLE` (fail-closed). |
-| `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key. |
+| `WEBHOOK_ENCRYPTION_KEY` | — | Required in production: base64-encoded 32-byte key. Used for AES-256-GCM webhook secret envelopes (`v1:<keyId>:...`). Rotate by running `npm run webhooks:backfill-secrets` after updating legacy/old-key rows. |
 
 Every value is read through `src/config/env.ts`; never add `process.env`
 reads in feature code. Tests force `REDIS_ENABLED`/`QUEUE_ENABLED` on only when
@@ -116,7 +116,7 @@ database.
 | Queue | Producer | Job | Retry |
 | --- | --- | --- | --- |
 | `emails` | Registration, email change, resend, forgot-password, `POST /organizations/:id/members` | `verify-email`, `password-reset`, `invite` | 3 attempts, exponential 1s |
-| `webhooks` | `PATCH /tasks/:id` transitioning to `DONE` | `task.done` | `WEBHOOK_MAX_ATTEMPTS`, exponential 1s |
+| `webhooks` | `PATCH /tasks/:id` transitioning to `DONE` (enqueues outbox dispatch + minute sweeper) | `outbox.dispatch`, `outbox.sweep` | `WEBHOOK_MAX_ATTEMPTS`, exponential 1s |
 | `project-metrics` | Task create/update/delete | `recalculate` (deduped by project id) | 3 attempts, exponential 1s |
 | `maintenance` | Worker startup scheduler (`0 * * * *`) | `cleanup` | 3 attempts, exponential 1s |
 
@@ -151,14 +151,28 @@ Management API (all require `webhook:manage`: OWNER and ADMIN only):
   status to `DONE` (`TODO → … → IN_REVIEW → DONE`; direct jumps are rejected by
   the transition guard).
 - The secret is returned **once** on create and on rotate. Listings and updates
-  never include it.
-- Only public `http(s)` URLs are accepted. Loopback, private, link-local, and
-  metadata hosts (`localhost`, `127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`,
-  `169.254/16`, `[::1]`, `.local`, `.internal`) and non-HTTP schemes are
-  rejected. The worker re-checks the URL before every attempt, but a DNS name
-  can still rebind to a private address.
-- Deliveries are best-effort after commit. The `webhook_deliveries` table is the
-  audit trail; there is no transactional outbox yet.
+  never include it; it is stored as an AES-256-GCM envelope using
+  `WEBHOOK_ENCRYPTION_KEY` and decrypted only in the worker at send time.
+- Only public `http(s)` URLs on ports 80/443 are accepted. Loopback, private,
+  link-local, metadata, multicast, and unspecified addresses (`localhost`,
+  `127.0.0.1`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `[::1]`,
+  `.local`, `.internal`, etc.), non-HTTP schemes, and other ports are rejected.
+- Before every delivery attempt the sender resolves all A/AAAA records, rejects
+  the attempt if any record is private/reserved, and connects to one pinned
+  validated IP with the original Host header and TLS SNI. Redirects are not
+  followed and response bodies are capped.
+- `task.done` is written to `outbox_events` in the same transaction as the task
+  update and audit rows. After commit the producer enqueues `outbox.dispatch`
+  best-effort; a repeatable `outbox.sweep` job claims aged unprocessed events
+  with `FOR UPDATE SKIP LOCKED` and retries them, so Redis loss cannot lose
+  events.
+- `webhook_deliveries` has one row per `(endpoint, outbox event)` and reuses the
+  same `x-taskflow-delivery` id across retries. A successful endpoint is
+  skipped on retry; failures record `attempts`, `responseStatus`, `responseBody`
+  (truncated) and `lastError`.
+- Delivery history is available at
+  `GET /api/v1/organizations/:organizationId/webhooks/:id/deliveries`
+  (`webhook:manage`), paginated and filterable by `status` and `event`.
 
 ### Signature verification
 
@@ -198,9 +212,14 @@ ORDER BY "createdAt" DESC
 LIMIT 20;
 ```
 
-`status` is `PENDING` while an attempt is in flight, `SUCCESS` on a 2xx, and
-`FAILED` when the attempt errored or returned non-2xx. Failed jobs are retried by
-BullMQ; each attempt writes its own delivery row with the incremented `attempts`.
+`status` is `PENDING` until a terminal attempt outcome, `SUCCESS` on a 2xx,
+and `FAILED` when the attempt errored or returned non-2xx. Retries reuse the
+same delivery row and id and increment `attempts`; the outbox sweeper recovers
+events whose enqueue was lost.
+
+Legacy plaintext secrets (`secretEncrypted=false`) are never read by the worker.
+Run `npm run webhooks:backfill-secrets` with `WEBHOOK_ENCRYPTION_KEY` set before
+enabling delivery for migrated rows.
 
 ```bash
 curl -X POST \
@@ -229,7 +248,7 @@ and an audit row `webhook.secret_rotated`.
 | Cache never hits | `REDIS_ENABLED` is `true`, and the API log has no `Redis connection error` warnings. |
 | Worker idle | `QUEUE_ENABLED=true`; the worker logs `Worker started` with every queue name. |
 | Emails not sent | Invite the member again and look for `mail.sent` in the worker log; `emails` jobs retry 3 times. |
-| Webhooks not delivered | `SELECT ... FROM webhook_deliveries`; confirm the endpoint is `active`, not soft-deleted, and has `task.done` in `events`. |
+| Webhooks not delivered | Check `GET .../webhooks/:id/deliveries` (or `webhook_deliveries`); confirm the endpoint is active, not soft-deleted, has `task.done`, and inspect `outbox_events`/worker logs for sweeper or decryption/SSRF errors. |
 | Redis CLI missing on host | `docker compose exec redis redis-cli ping` (expects `PONG`). |
 | Job hangs / connection storm | Ensure `npm run worker` is a separate process; the API must not create BullMQ workers. |
 

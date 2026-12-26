@@ -312,3 +312,31 @@ locks, repeat all checks in controllers.
 change cannot slip through a stale request snapshot, and a stale version still
 returns 409 with no audit row. Adds a few indexed reads per update inside the
 transaction, which is small compared with the safety guarantee.
+
+---
+
+## 23. Encrypted webhook secrets, transactional outbox, and pinned SSRF sends
+
+**Decision:** Webhook signing secrets are stored as AES-256-GCM envelopes
+(`v1:<keyId>:<iv>:<tag>:<ciphertext>`) using `WEBHOOK_ENCRYPTION_KEY`;
+`secretEncrypted` marks migrated rows and a backfill script encrypts legacy
+plaintext rows. `task.done` events are written to an `OutboxEvent` inside the
+task-update transaction; dispatch is enqueued after commit best-effort and a
+repeatable worker sweeper claims aged unprocessed rows with
+`FOR UPDATE SKIP LOCKED`. One `WebhookDelivery` row per `(endpoint, outbox
+event)` keeps a stable `x-taskflow-delivery` id across retries. Delivery uses
+`node:http(s)` with all DNS A/AAAA answers validated, the connection pinned to
+one validated IP while preserving Host/SNI, no redirect following, ports 80/443
+only, and capped response bodies. Secrets are decrypted only at send time and
+rotated secrets are re-encrypted.
+
+**Alternatives:** Plaintext secrets, fire-and-forget Redis-only queues,
+recreating delivery rows per attempt, relying on `fetch` without pinning,
+custom SNI/HTTP clients.
+
+**Consequences:** Redis loss or worker crashes no longer lose events and
+retries keep one delivery id; missing or wrong `WEBHOOK_ENCRYPTION_KEY` fails
+closed in production, and legacy rows require running
+`npm run webhooks:backfill-secrets`. DNS names are validated at connect time
+rather than create time, so a hostname that later resolves privately fails the
+delivery instead of being accepted forever.
