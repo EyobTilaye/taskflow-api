@@ -505,3 +505,80 @@ regular backups and test restores periodically. Record the last successful
 backup age as an alert signal (see alert thresholds). Full production manifests
 (TLS ingress, probes, resource limits, secrets from a secret manager) live in
 [docs/production-deployment.md](production-deployment.md).
+
+## Database roles and audit immutability
+
+TaskFlow enforces audit-log immutability at both the application and database
+layers:
+
+- **Application layer:** `activity_logs` has no create/update/delete endpoints.
+  Rows are written only by services, in the same transaction as the underlying
+  mutation (see `task.service.ts`). The `ActivityLog` model has no `updatedAt`
+  and is never soft-deleted.
+- **Database layer:** migration
+  `prisma/migrations/20261226150000_add_db_roles_for_audit_immutability` creates
+  two roles:
+  - `taskflow_app` — the runtime API/worker role. Granted `SELECT, INSERT,
+    UPDATE, DELETE` on all tables, then `UPDATE` and `DELETE` are **revoked on
+    `activity_logs`**, leaving only `SELECT, INSERT`. The runtime can append
+    audit rows but never alter or remove them.
+  - `taskflow_migrator` — the owner role used to run `prisma migrate deploy`.
+    Granted all privileges on all tables, sequences, and the `public` schema.
+
+To run the runtime as `taskflow_app`, an operator sets a password on the role
+and points `DATABASE_URL` at it; migrations continue to run as
+`taskflow_migrator`. Re-applying the migration is safe (role creation is
+guarded, grants are idempotent). New tables created after the migration are not
+covered by the point-in-time `ALL TABLES` grant; re-run the grant statements
+after adding tables.
+
+Postgres RLS on tenant tables was considered and deferred (open question #6 in
+the production-readiness plan). Row-level security can be added later as a
+defense-in-depth layer using a session setting for `organizationId`, without
+changing the application queries.
+
+## Retention policy
+
+| Data | Retention | Enforced by |
+| --- | --- | --- |
+| Activity logs | Indefinite (append-only audit) | Never deleted; soft-delete does not apply |
+| Refresh tokens | `REFRESH_TOKEN_RETENTION_DAYS` (default 30) | Hourly maintenance cleanup |
+| Idempotency keys | `IDEMPOTENCY_RETENTION_DAYS` (default 2) | Hourly maintenance cleanup |
+| Webhook deliveries | `WEBHOOK_DELIVERY_RETENTION_DAYS` (default 30) | Hourly maintenance cleanup |
+| Auth tokens (verify/reset) | Expired rows | Hourly maintenance cleanup (single-use, consumed) |
+
+The hourly `maintenance` queue job (`cleanup`, cron `0 * * * *`) deletes expired
+auth tokens and rows older than the configured retention windows. Retention is
+configured through `REFRESH_TOKEN_RETENTION_DAYS`,
+`IDEMPOTENCY_RETENTION_DAYS`, and `WEBHOOK_DELIVERY_RETENTION_DAYS` (see
+`src/config/env.ts`).
+
+Activity logs are intentionally kept forever as an immutable audit trail. If a
+legal or regulatory requirement mandates activity-log retention limits in the
+future, add a separate maintenance step that archives (not deletes) old rows
+before any removal, and record the decision in `docs/decisions.md`.
+
+## User data export and deletion
+
+TaskFlow stores user data across `users`, `refresh_tokens`, `auth_tokens`,
+`activity_logs`, `memberships`, `projects`, `tasks`, `comments`, `labels`,
+`webhook_endpoints`, `webhook_deliveries`, and `outbox_events`. Because every
+tenant-owned row carries an `organizationId` and every user-owned row carries a
+user id, a full export or deletion can be scoped to a single user:
+
+- **Export:** query each table for rows where `id = <userId>` (users) or where
+  the row references the user (e.g. `activity_logs.actorId`,
+  `memberships.userId`, `tasks.creatorId`). Return the raw rows; do not include
+  password hashes or token hashes.
+- **Deletion:** soft-delete is supported for tasks, projects, comments, labels,
+  and organizations via `deletedAt`. For a full user deletion, delete the user
+  row and cascade/clear related token, membership, and activity rows per your
+  retention and legal-hold policy. Activity logs referencing the user as actor
+  should be retained (anonymized, e.g. actor name redacted) to preserve the
+  audit trail, consistent with the append-only design.
+
+Frontend-facing prerequisites (token-in-memory + HttpOnly refresh cookie, CSP,
+terms/privacy/cookie notice) live in the separate frontend application and are
+documented in the product requirements; the backend enforces HttpOnly refresh
+cookies and same-site session handling.
+

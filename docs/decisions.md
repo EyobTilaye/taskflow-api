@@ -401,3 +401,28 @@ rolling restarts never run migrations; production deploys are gated on smoke
 tests and a real backup. Dependabot/Trivy surface vulnerabilities but breaking
 dependency upgrades (notably Prisma 8) require explicit opt-in. Deploy targets
 are placeholders to be wired to a concrete cluster (K8s/ECS/Compose-prod).
+
+---
+
+## 26. Audit immutability, data retention, and user data lifecycle
+
+**Decision:** Activity logs are append-only at both the application and
+database layers. There are no activity-log create/update/delete endpoints, and
+migration `20261226150000_add_db_roles_for_audit_immutability` creates a
+`taskflow_app` runtime role that may `SELECT, INSERT` on `activity_logs` but not
+`UPDATE` or `DELETE`, while `taskflow_migrator` owns the schema for migrations.
+The hourly maintenance job enforces retention for refresh tokens, idempotency
+keys, webhook deliveries, and expired auth tokens; activity logs are kept
+indefinitely. User data export/deletion is scoped by user id across all tenant
+tables; activity logs referencing a deleted user are retained (actor anonymized)
+to preserve the audit trail. Postgres RLS on tenant tables is documented as a
+deferred defense-in-depth option.
+
+**Alternatives:** Soft-delete activity logs, rely on application-layer
+immutability only, enable RLS now, delete activity logs on user deletion.
+
+**Consequences:** Audit evidence survives application bugs and compromised
+runtime credentials (DB-layer revoke). Retention is automatic and configured.
+User deletion requires care to preserve audit logs while removing personal data.
+RLS adds defense-in-depth later without changing queries.
+
