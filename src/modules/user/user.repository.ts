@@ -87,13 +87,6 @@ export const exists = async (email: string): Promise<boolean> => {
   return count > 0;
 };
 
-export const verifyEmail = async (id: string): Promise<User> => {
-  return prisma.user.update({
-    where: { id },
-    data: { isVerified: true },
-  });
-};
-
 export const updateAvatar = async (id: string, avatarUrl: string | null): Promise<User> => {
   return prisma.user.update({
     where: { id },

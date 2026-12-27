@@ -5,6 +5,10 @@ import {
   loginSchema,
   refreshTokenSchema,
   changePasswordSchema,
+  verifyEmailRequestSchema,
+  verifyEmailConfirmSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
 } from './auth.dto';
 import {
   register,
@@ -13,12 +17,17 @@ import {
   logout,
   getMe,
   changePasswordController,
+  requestVerifyEmail,
+  confirmVerifyEmail,
+  requestPasswordReset,
+  resetPasswordController,
 } from './auth.controller';
 import { registerUserSchema } from '../user/user.dto';
 import {
   loginRateLimiter,
   registerRateLimiter,
   refreshRateLimiter,
+  emailRateLimiter,
 } from '../../shared/middleware/rateLimit';
 
 const router = Router();
@@ -44,6 +53,34 @@ router.post(
   refreshRateLimiter,
   validate(refreshTokenSchema),
   refresh
+);
+
+router.post(
+  '/verify-email/request',
+  emailRateLimiter,
+  validate(verifyEmailRequestSchema),
+  requestVerifyEmail
+);
+
+router.post(
+  '/verify-email/confirm',
+  emailRateLimiter,
+  validate(verifyEmailConfirmSchema),
+  confirmVerifyEmail
+);
+
+router.post(
+  '/forgot-password',
+  emailRateLimiter,
+  validate(forgotPasswordSchema),
+  requestPasswordReset
+);
+
+router.post(
+  '/reset-password',
+  emailRateLimiter,
+  validate(resetPasswordSchema),
+  resetPasswordController
 );
 
 // Protected routes

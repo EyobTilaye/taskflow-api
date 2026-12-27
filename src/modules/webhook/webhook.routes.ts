@@ -5,7 +5,12 @@ import { requireOrgMembership, requirePermission } from '../../shared/middleware
 import { PERMISSIONS } from '../../shared/auth/permissions';
 import { idempotency } from '../../shared/middleware/idempotency';
 import { validate } from '../../shared/middleware/validate';
-import { createWebhookSchema, updateWebhookSchema, webhookListSchema } from './webhook.dto';
+import {
+  createWebhookSchema,
+  updateWebhookSchema,
+  webhookDeliveryListSchema,
+  webhookListSchema,
+} from './webhook.dto';
 
 // Webhook management is nested under its organization so tenant resolution is
 // always driven by the organization id in the path, never by the endpoint id.
@@ -49,6 +54,14 @@ organizationWebhookRoutes.post(
   requireOrgMembership('organizationId'),
   requirePermission(PERMISSIONS.WEBHOOK_MANAGE),
   webhookController.rotateWebhookSecret,
+);
+
+organizationWebhookRoutes.get(
+  '/:organizationId/webhooks/:id/deliveries',
+  requireOrgMembership('organizationId'),
+  requirePermission(PERMISSIONS.WEBHOOK_MANAGE),
+  validate(webhookDeliveryListSchema, 'query'),
+  webhookController.listWebhookDeliveries,
 );
 
 export { organizationWebhookRoutes };

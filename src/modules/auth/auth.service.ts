@@ -1,18 +1,24 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { AuthTokenType } from '@prisma/client';
 import { config } from '../../config/env';
 import { TokenPayload, AuthTokens, TokenValidationResult } from './auth.types';
 import { UserResponse } from '../user/user.types';
 import * as userRepository from '../user/user.repository';
 import * as authRepository from './auth.repository';
+import * as authTokenRepository from './auth-token.repository';
+import { prisma } from '../../lib/prisma';
+import { enqueuePasswordReset, enqueueVerifyEmail } from '../../jobs/email.job';
 import {
   AppError,
   AuthenticationError,
   AuthorizationError,
+  BadRequestError,
   NotFoundError,
 } from '../../shared/types/errors';
 import { logger } from '../../shared/utils/logger/logger';
+import { recordAuthFailure } from '../../shared/observability/metrics';
 
 const hashRefreshToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
@@ -114,17 +120,20 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   const result = verifyToken(refreshToken, 'refresh');
 
   if (!result.valid || !result.payload) {
+    recordAuthFailure('invalid_refresh_token');
     throw new AuthenticationError('Invalid or expired refresh token');
   }
 
   const stored = await authRepository.findByHash(hashRefreshToken(refreshToken));
   if (!stored) {
+    recordAuthFailure('invalid_refresh_token');
     throw new AuthenticationError('Invalid or expired refresh token');
   }
 
   if (stored.revokedAt) {
     // Reuse detection: someone is replaying a token that was already rotated or
     // revoked. Kill every still-active token in that login family.
+    recordAuthFailure('refresh_token_reuse');
     await authRepository.revokeFamily(stored.familyId);
     logger.warn('Refresh token reuse detected; revoked token family', {
       userId: stored.userId,
@@ -134,6 +143,7 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   }
 
   if (stored.expiresAt.getTime() <= Date.now()) {
+    recordAuthFailure('invalid_refresh_token');
     await authRepository.revokeIfActive(stored.id);
     throw new AuthenticationError('Invalid or expired refresh token');
   }
@@ -151,6 +161,7 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthToke
   // the family is revoked as replay.
   const revoked = await authRepository.revokeIfActive(stored.id, issued.recordId);
   if (revoked === 0) {
+    recordAuthFailure('refresh_token_reuse');
     await authRepository.revokeIfActive(issued.recordId);
     await authRepository.revokeFamily(stored.familyId);
     logger.warn('Concurrent refresh token rotation detected; revoked token family', {
@@ -183,12 +194,14 @@ export const validateCredentials = async (
   const normalizedEmail = email.toLowerCase().trim();
   const user = await userRepository.findByEmail(normalizedEmail);
   if (!user) {
+    recordAuthFailure('invalid_credentials');
     throw new AuthenticationError('Invalid email or password');
   }
 
   // Verify password
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid) {
+    recordAuthFailure('invalid_credentials');
     throw new AuthenticationError('Invalid email or password');
   }
 
@@ -196,6 +209,7 @@ export const validateCredentials = async (
   // to someone who does not know the credentials. Disabled by default until an
   // email-delivery / verification-link flow exists (see config.auth).
   if (config.auth.requireEmailVerification && !user.isVerified) {
+    recordAuthFailure('email_not_verified');
     throw new AuthorizationError('Email address is not verified');
   }
 
@@ -273,4 +287,145 @@ export const getUserFromToken = async (
 
   const { password: _, ...safeUser } = user;
   return safeUser as UserResponse;
+};
+
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+export const hashAuthToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex');
+
+const issueAuthToken = async (
+  userId: string,
+  type: AuthTokenType,
+  ttlMs: number,
+): Promise<string> => {
+  const rawToken = randomBytes(32).toString('base64url');
+  const tokenHash = hashAuthToken(rawToken);
+  const expiresAt = new Date(Date.now() + ttlMs);
+
+  await prisma.$transaction(async (tx) => {
+    await authTokenRepository.invalidateActive(tx, userId, type);
+    await authTokenRepository.create(tx, { userId, type, tokenHash, expiresAt });
+  });
+
+  return rawToken;
+};
+
+/** Issue a single-use verification token and hand it to the email pipeline. */
+export const sendVerificationEmail = async (user: {
+  id: string;
+  email: string;
+}): Promise<void> => {
+  const token = await issueAuthToken(user.id, AuthTokenType.VERIFY_EMAIL, VERIFY_TOKEN_TTL_MS);
+  await enqueueVerifyEmail({ to: user.email, token });
+};
+
+/** Issue a single-use password-reset token and hand it to the email pipeline. */
+export const sendPasswordResetEmail = async (user: {
+  id: string;
+  email: string;
+}): Promise<void> => {
+  const token = await issueAuthToken(user.id, AuthTokenType.RESET_PASSWORD, RESET_TOKEN_TTL_MS);
+  await enqueuePasswordReset({ to: user.email, token });
+};
+
+/**
+ * Public resend endpoint. Always resolves silently so callers cannot tell
+ * whether an email exists or is already verified.
+ */
+export const requestEmailVerification = async (email: string): Promise<void> => {
+  const user = await userRepository.findByEmail(email.toLowerCase().trim());
+  if (!user || user.isVerified) return;
+  try {
+    await sendVerificationEmail(user);
+  } catch (error) {
+    logger.warn('Failed to send verification email', {
+      userId: user.id,
+      message: (error as Error).message,
+    });
+  }
+};
+
+export const confirmEmailVerification = async (token: string): Promise<void> => {
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const consumed = await authTokenRepository.consume(
+      tx,
+      hashAuthToken(token),
+      AuthTokenType.VERIFY_EMAIL,
+      now,
+    );
+    if (!consumed) {
+      recordAuthFailure('invalid_verification_token');
+      throw new BadRequestError('Invalid or expired verification token');
+    }
+    await tx.user.update({
+      where: { id: consumed.userId },
+      data: { isVerified: true },
+    });
+  });
+  logger.info('Email verified');
+};
+
+/**
+ * Public forgot-password endpoint. Always resolves silently (no enumeration)
+ * and never throws for mail/queue failures.
+ */
+export const forgotPassword = async (email: string): Promise<void> => {
+  const user = await userRepository.findByEmail(email.toLowerCase().trim());
+  if (!user) return;
+  try {
+    await sendPasswordResetEmail(user);
+  } catch (error) {
+    logger.warn('Failed to send password reset email', {
+      userId: user.id,
+      message: (error as Error).message,
+    });
+  }
+};
+
+export const resetPassword = async (token: string, newPassword: string): Promise<void> => {
+  const now = new Date();
+  const passwordHash = await bcrypt.hash(newPassword, config.security.bcryptRounds);
+
+  let userId: string | undefined;
+  await prisma.$transaction(async (tx) => {
+    const consumed = await authTokenRepository.consume(
+      tx,
+      hashAuthToken(token),
+      AuthTokenType.RESET_PASSWORD,
+      now,
+    );
+    if (!consumed) {
+      recordAuthFailure('invalid_reset_token');
+      throw new BadRequestError('Invalid or expired reset token');
+    }
+    userId = consumed.userId;
+    await tx.user.update({
+      where: { id: consumed.userId },
+      data: { password: passwordHash },
+    });
+    // One successful reset invalidates every other outstanding reset link and
+    // every refresh token (all sessions must log in again).
+    await authTokenRepository.invalidateActive(
+      tx,
+      consumed.userId,
+      AuthTokenType.RESET_PASSWORD,
+    );
+    await authRepository.revokeAllForUser(consumed.userId, tx);
+  });
+
+  logger.info('Password reset completed', { userId });
+};
+
+/**
+ * Mark the account unverified after an email change and send a fresh link.
+ * Callers treat delivery as best-effort.
+ */
+export const issueEmailVerificationForChangedEmail = async (user: {
+  id: string;
+  email: string;
+}): Promise<void> => {
+  await sendVerificationEmail(user);
 };

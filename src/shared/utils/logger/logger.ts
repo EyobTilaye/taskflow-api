@@ -1,51 +1,23 @@
 import winston from 'winston';
 import { config } from '../../../config/env';
 import { getContext } from '../../observability/context';
+import {
+  REDACTED,
+  isSensitiveKey,
+  redactSensitiveValue,
+} from '../../observability/redaction';
 
-const SENSITIVE_KEYS = new Set([
-  'password',
-  'token',
-  'authorization',
-  'tokenhash',
-  'refreshtoken',
-  'accesstoken',
-]);
-
-const REDACTED = '[REDACTED]';
-
-const redactValue = (value: unknown, seen: WeakSet<object>): unknown => {
-  if (value === null || typeof value !== 'object') return value;
-  if (value instanceof Date || Buffer.isBuffer(value) || value instanceof Error) return value;
-  if (seen.has(value)) return '[Circular]';
-
-  seen.add(value);
-
-  const result = Array.isArray(value)
-    ? value.map((item) => redactValue(item, seen))
-    : Object.fromEntries(
-        Object.entries(value).map(([key, nested]) => [
-          key,
-          SENSITIVE_KEYS.has(key.toLowerCase()) ? REDACTED : redactValue(nested, seen),
-        ]),
-      );
-
-  seen.delete(value);
-  return result;
-};
+const redactionFormat = winston.format((info) => {
+  for (const key of Object.keys(info)) {
+    info[key] = isSensitiveKey(key) ? REDACTED : redactSensitiveValue(info[key]);
+  }
+  return info;
+})();
 
 /**
  * Recursively removes secrets from every log record, including nested metadata
  * objects and arrays. Keys are matched case-insensitively.
  */
-const redactionFormat = winston.format((info) => {
-  for (const key of Object.keys(info)) {
-    info[key] = SENSITIVE_KEYS.has(key.toLowerCase())
-      ? REDACTED
-      : redactValue(info[key], new WeakSet());
-  }
-  return info;
-})();
-
 const jsonFormat = winston.format.combine(
   winston.format.timestamp(),
   winston.format.errors({ stack: true }),
@@ -82,10 +54,12 @@ const contextMetadata = (): Record<string, unknown> => {
   if (context.organizationId !== undefined) metadata.organizationId = context.organizationId;
   if (context.jobId !== undefined) metadata.jobId = context.jobId;
   if (context.attempt !== undefined) metadata.attempt = context.attempt;
+  if (context.traceId !== undefined) metadata.traceId = context.traceId;
+  if (context.spanId !== undefined) metadata.spanId = context.spanId;
   return metadata;
 };
 
-const metadataFrom = (meta?: unknown): Record<string, unknown> => {
+export const getLogMetadata = (meta?: unknown): Record<string, unknown> => {
   const context = contextMetadata();
   if (meta === undefined) return context;
 
@@ -105,7 +79,7 @@ const metadataFrom = (meta?: unknown): Record<string, unknown> => {
 
 const logAt = (level: string) => {
   return (message: string, meta?: unknown): winston.Logger =>
-    baseLogger.log(level, message, metadataFrom(meta));
+    baseLogger.log(level, message, getLogMetadata(meta));
 };
 
 /**

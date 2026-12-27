@@ -54,8 +54,8 @@ export const findById = async (id: string) => {
   });
 };
 
-export const findByIdWithProject = async (id: string) => {
-  return prisma.task.findFirst({
+export const findByIdWithProject = async (id: string, db: DbClient = prisma) => {
+  return db.task.findFirst({
     where: { id, deletedAt: null },
     include: {
       ...taskInclude,

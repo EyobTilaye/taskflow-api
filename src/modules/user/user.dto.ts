@@ -63,14 +63,7 @@ export const userQuerySchema = z.object({
     .optional(),
 });
 
-// Email verification validation
-export const verifyEmailSchema = z.object({
-  email: z.string()
-    .email('Please provide a valid email address'),
-});
-
 // Type inference - automatically generates TypeScript types
 export type RegisterUserDto = z.infer<typeof registerUserSchema>;
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 export type UserQueryDto = z.infer<typeof userQuerySchema>;
-export type VerifyEmailDto = z.infer<typeof verifyEmailSchema>;

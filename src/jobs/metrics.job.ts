@@ -1,9 +1,11 @@
 import { config } from '../config/env';
 import { getQueue, QUEUE_NAMES } from '../lib/queue';
 import { logger } from '../shared/utils/logger/logger';
+import { withJobContext, type JobContext } from '../shared/observability/job-context';
 
 export interface ProjectMetricsJob {
   projectId: string;
+  context?: JobContext;
 }
 
 /**
@@ -21,7 +23,7 @@ export const enqueueProjectMetrics = async (projectId: string): Promise<void> =>
   try {
     await getQueue(QUEUE_NAMES.projectMetrics).add(
       'recalculate',
-      { projectId } satisfies ProjectMetricsJob,
+      withJobContext({ projectId } satisfies ProjectMetricsJob),
       { jobId: projectMetricsJobId(projectId) },
     );
   } catch (error) {

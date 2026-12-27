@@ -32,6 +32,11 @@ enum TaskStatus {
   CANCELLED
 }
 
+enum AuthTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
 enum TaskPriority {
   LOW
   MEDIUM
@@ -61,6 +66,7 @@ model User {
   createdProjects Project[]     @relation("CreatedProjects")
   activityLogs    ActivityLog[] @relation("ActivityActor")
   refreshTokens   RefreshToken[]
+  authTokens      AuthToken[]
   idempotencyKeys IdempotencyKey[]
 
   @@map("users")
@@ -83,6 +89,22 @@ model RefreshToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model AuthToken {
+  id        String        @id @default(uuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("auth_tokens")
 }
 
 model IdempotencyKey {
@@ -121,6 +143,7 @@ model Organization {
   activityLogs  ActivityLog[]
   labels        Label[]
   webhookEndpoints WebhookEndpoint[]
+  outboxEvents  OutboxEvent[]
 
   @@index([slug])
   @@map("organizations")
@@ -259,6 +282,9 @@ model WebhookEndpoint {
   organizationId String
   url            String
   secret         String
+  // Sentinel: true once `secret` holds an AES-256-GCM envelope. New writes are
+  // always encrypted; legacy rows are backfilled before plaintext reads stop.
+  secretEncrypted Boolean  @default(false)
   events         String[]  @default(["task.done"])
   active         Boolean   @default(true)
   createdAt      DateTime  @default(now())
@@ -275,6 +301,7 @@ model WebhookEndpoint {
 model WebhookDelivery {
   id             String    @id @default(uuid())
   endpointId     String
+  outboxEventId  String?
   event          String
   payload        Json
   status         String    @default("PENDING")
@@ -286,10 +313,32 @@ model WebhookDelivery {
   deliveredAt    DateTime?
 
   endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  outboxEvent    OutboxEvent?    @relation(fields: [outboxEventId], references: [id], onDelete: SetNull)
 
+  @@unique([endpointId, outboxEventId])
   @@index([endpointId, createdAt])
+  @@index([outboxEventId])
   @@index([status])
+  @@index([createdAt])
   @@map("webhook_deliveries")
+}
+
+model OutboxEvent {
+  id             String    @id @default(uuid())
+  organizationId String
+  event          String
+  payload        Json
+  attempts       Int       @default(0)
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  processedAt    DateTime?
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries     WebhookDelivery[]
+
+  @@index([processedAt, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("outbox_events")
 }
 
 model ActivityLog {

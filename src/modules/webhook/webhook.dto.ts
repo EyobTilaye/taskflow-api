@@ -37,6 +37,12 @@ export const webhookListSchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20).optional(),
 });
 
+export const webhookDeliveryListSchema = webhookListSchema.extend({
+  status: z.enum(['PENDING', 'SUCCESS', 'FAILED']).optional(),
+  event: webhookEventSchema.optional(),
+});
+
 export type CreateWebhookDto = z.infer<typeof createWebhookSchema>;
 export type UpdateWebhookDto = z.infer<typeof updateWebhookSchema>;
 export type WebhookListDto = z.infer<typeof webhookListSchema>;
+export type WebhookDeliveryListDto = z.infer<typeof webhookDeliveryListSchema>;

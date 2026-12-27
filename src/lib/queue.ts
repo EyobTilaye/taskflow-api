@@ -5,6 +5,7 @@ export const QUEUE_NAMES = {
   emails: 'emails',
   webhooks: 'webhooks',
   projectMetrics: 'project-metrics',
+  maintenance: 'maintenance',
 } as const;
 
 const queues = new Map<string, Queue>();

@@ -5,6 +5,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'RATE_LIMITED'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL'
   | 'UNAUTHORIZED';
 
@@ -22,6 +23,8 @@ export const errorCodeForStatus = (statusCode: number): ApiErrorCode => {
       return 'CONFLICT';
     case 429:
       return 'RATE_LIMITED';
+    case 503:
+      return 'SERVICE_UNAVAILABLE';
     default:
       return 'INTERNAL';
   }
@@ -129,6 +132,13 @@ const originalErrorMessage = (originalError: unknown): string | undefined => {
   }
   return String(originalError);
 };
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message: string = 'Service temporarily unavailable') {
+    super(message, 503, { code: 'SERVICE_UNAVAILABLE' });
+    this.name = 'ServiceUnavailableError';
+  }
+}
 
 export class DatabaseError extends AppError {
   constructor(message: string = 'Database error', originalError?: unknown) {

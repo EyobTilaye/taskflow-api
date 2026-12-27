@@ -231,7 +231,9 @@ describe('webhook endpoints', () => {
     expect(verifyWebhookSignature(oldSecret, timestamp, body, signature)).toBe(false);
 
     const persisted = await prisma.webhookEndpoint.findUnique({ where: { id: webhookId } });
-    expect(persisted?.secret).toBe(rotated.body.data.secret);
+    expect(persisted?.secretEncrypted).toBe(true);
+    expect(persisted?.secret).not.toBe(rotated.body.data.secret);
+    expect(persisted?.secret).toMatch(/^v1:/);
   });
 
   it('soft deletes an endpoint, hides it, and treats it as missing', async () => {

@@ -1,7 +1,14 @@
 import { Request, Response } from 'express';
 import { sendSuccess } from '../../shared/utils/response';
 import { asyncHandler } from '../../shared/middleware/asyncHandler';
-import { LoginDto, ChangePasswordDto } from './auth.dto';
+import {
+  LoginDto,
+  ChangePasswordDto,
+  VerifyEmailRequestDto,
+  VerifyEmailConfirmDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from './auth.dto';
 import { AuthenticationError } from '../../shared/types/errors';
 import {
   generateTokens,
@@ -9,8 +16,13 @@ import {
   validateCredentials,
   changePassword,
   revokeRefreshToken,
+  requestEmailVerification,
+  confirmEmailVerification,
+  forgotPassword,
+  resetPassword,
 } from './auth.service';
 import { logger } from '../../shared/utils/logger/logger';
+import { recordAuthFailure } from '../../shared/observability/metrics';
 import { getUserById, registerUser } from '../user/user.service';
 import { RegisterUserDto } from '../user/user.dto';
 import {
@@ -87,6 +99,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = presentedRefreshToken(req);
 
   if (!refreshToken) {
+    recordAuthFailure('missing_refresh_token');
     throw new AuthenticationError('Refresh token required');
   }
 
@@ -149,4 +162,41 @@ export const changePasswordController = asyncHandler(async (req: Request, res: R
 
   clearRefreshCookie(res);
   sendSuccess(res, null, 'Password changed successfully. Please log in again.');
+});
+
+/**
+ * Request/resend a verification link. Always returns the same generic message
+ * whether or not the address belongs to an unverified account.
+ */
+export const requestVerifyEmail = asyncHandler(async (req: Request, res: Response) => {
+  const { email } = req.body as VerifyEmailRequestDto;
+  await requestEmailVerification(email);
+  sendSuccess(
+    res,
+    null,
+    'If an account with that email exists, a verification email has been sent',
+  );
+});
+
+export const confirmVerifyEmail = asyncHandler(async (req: Request, res: Response) => {
+  const { token } = req.body as VerifyEmailConfirmDto;
+  await confirmEmailVerification(token);
+  sendSuccess(res, null, 'Email verified successfully');
+});
+
+export const requestPasswordReset = asyncHandler(async (req: Request, res: Response) => {
+  const { email } = req.body as ForgotPasswordDto;
+  await forgotPassword(email);
+  sendSuccess(
+    res,
+    null,
+    'If an account with that email exists, a password reset email has been sent',
+  );
+});
+
+export const resetPasswordController = asyncHandler(async (req: Request, res: Response) => {
+  const { token, newPassword } = req.body as ResetPasswordDto;
+  await resetPassword(token, newPassword);
+  clearRefreshCookie(res);
+  sendSuccess(res, null, 'Password reset successfully. Please log in again.');
 });

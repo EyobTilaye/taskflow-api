@@ -1,11 +1,13 @@
 import { config } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { pingRedis } from '../../lib/redis';
+import { isDraining } from '../../shared/observability/lifecycle';
 import { logger } from '../../shared/utils/logger/logger';
 
 export interface ReadinessChecks {
   database: 'up' | 'down';
   redis: 'up' | 'down' | 'disabled';
+  draining: boolean;
 }
 
 export interface ReadinessResult {
@@ -33,10 +35,11 @@ export const getReadiness = async (): Promise<ReadinessResult> => {
       ? 'up'
       : 'down';
 
-  const healthy = database === 'up' && redis !== 'down';
+  const draining = isDraining();
+  const healthy = !draining && database === 'up' && redis !== 'down';
 
   return {
     status: healthy ? 'ok' : 'error',
-    checks: { database, redis },
+    checks: { database, redis, draining },
   };
 };

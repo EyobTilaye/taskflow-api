@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { config } from '../../config/env';
 import { logger } from '../utils/logger/logger';
 import { ApiErrorCode } from '../types/errors';
 import { sendError } from '../utils/response';
+import { captureException } from '../observability/error-tracking';
 
 const API_ERROR_CODES: readonly ApiErrorCode[] = [
   'VALIDATION_ERROR',
@@ -11,6 +13,7 @@ const API_ERROR_CODES: readonly ApiErrorCode[] = [
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',
+  'SERVICE_UNAVAILABLE',
   'INTERNAL',
   'UNAUTHORIZED',
 ];
@@ -87,9 +90,10 @@ export const errorHandler = (
 
   // Default
   const errorStatus = 500;
-  const errorMessage = process.env.NODE_ENV === 'production'
+  const errorMessage = config.env === 'production'
     ? 'Internal server error'
     : message;
 
+  captureException(err, { path: req.path, method: req.method });
   return sendError(res, errorMessage, errorStatus, { code: 'INTERNAL' });
 };

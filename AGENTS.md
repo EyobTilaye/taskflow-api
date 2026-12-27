@@ -128,16 +128,27 @@ service → repository → Prisma → `sendSuccess`/`sendError` → `errorHandle
 
 ## Known debt — do not "fix" silently
 
-- Status-transition / permission checks run outside the OCC transaction
-  (TOCTOU window).
-- Rate limiting is in-memory (single-instance); Redis backs the cache and
-  queues, not rate limiting.
 - Cache invalidation is best-effort: a failed Redis delete can serve a stale
   membership until its 60s TTL, and read-after-invalidate can briefly
   repopulate a stale value.
-- Webhook delivery is at-least-once: a retried job re-sends to every active
-  endpoint, including ones that already succeeded.
-- Webhook URL validation rejects literal loopback/private/link-local hosts and
-  non-HTTP schemes, but DNS names can still rebind to a private address.
+- Webhook delivery is at-least-once: if an endpoint returns 2xx but the worker
+  crashes before persisting SUCCESS, a retry sends the same delivery id again;
+  endpoints already marked SUCCESS are skipped.
+- The outbox sweeper can race a delayed BullMQ retry for the same event; the
+  unique delivery row is reused, but a rare duplicate POST with the same
+  `x-taskflow-delivery` id is possible when both paths run concurrently.
 - Idempotency replay is persisted before the response is flushed.
+- Metrics are process-local Prometheus text and reset on restart; scrape every
+  API replica (`/metrics` on the API port) and every worker replica
+  (`WORKER_METRICS_PORT`). There is no cross-instance aggregation or OTLP
+  metrics export.
+- OTel trace export is opt-in (`OTEL_ENABLED=true` + OTLP endpoint) and only
+  boots via `register-api.ts`/`register-worker.ts` imported first in
+  `server.ts`/`worker.ts`; direct app imports (tests) do not start tracing.
+  BullMQ workers use manual CONSUMER spans (no maintained instrumentation
+  package); queue producers only propagate the active trace context in job
+  data and do not create a separate producer span.
+- Sentry captures errors only (`tracesSampleRate: 0`, OTel owns traces); shared
+  logger/Sentry redaction is key-based, so secrets embedded in free-form
+  messages or URLs are not scrubbed.
 - Docs (`system-design.md`, `database-design.md`, `openapi.json`) can drift.

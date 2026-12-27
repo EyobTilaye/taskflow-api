@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import { config } from '../config/env';
 import { logger } from '../shared/utils/logger/logger';
+import { recordRedisError } from '../shared/observability/metrics';
 
 /**
  * Shared cache connection. `enableOfflineQueue: false` makes a Redis outage
@@ -14,6 +15,7 @@ export const redis = new Redis(config.redis.url, {
 });
 
 redis.on('error', (error) => {
+  recordRedisError('cache');
   logger.warn('Redis connection error', { message: error.message });
 });
 
@@ -56,8 +58,14 @@ export const closeRedis = async (): Promise<void> => {
  * BullMQ requires `maxRetriesPerRequest: null` on its connections. Give every
  * queue/worker its own connection so a blocked worker cannot stall the cache.
  */
-export const createBullConnection = (): Redis =>
-  new Redis(config.redis.url, {
+export const createBullConnection = (): Redis => {
+  const connection = new Redis(config.redis.url, {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });
+  connection.on('error', (error) => {
+    recordRedisError('queue');
+    logger.warn('BullMQ Redis connection error', { message: error.message });
+  });
+  return connection;
+};

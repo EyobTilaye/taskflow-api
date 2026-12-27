@@ -178,6 +178,60 @@ export const openapiDocument = {
         },
       },
     },
+    '/auth/verify-email/request': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request (or resend) an email verification link',
+        description:
+          'Always returns the same generic response so callers cannot probe ' +
+          'which addresses belong to unverified accounts.',
+        requestBody: jsonBody('VerifyEmailRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/verify-email/confirm': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Consume a single-use verification token and verify the email',
+        requestBody: jsonBody('VerifyEmailConfirmRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/forgot-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Request a password reset link',
+        description:
+          'Always returns the same generic response so callers cannot probe ' +
+          'which addresses have accounts.',
+        requestBody: jsonBody('ForgotPasswordRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
+    '/auth/reset-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Reset the password with a single-use token and revoke all sessions',
+        requestBody: jsonBody('ResetPasswordRequest'),
+        responses: {
+          '200': success(),
+          '400': { $ref: '#/components/responses/ValidationError' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+        },
+      },
+    },
     '/users/me': {
       get: {
         tags: ['Users'],
@@ -816,9 +870,11 @@ export const openapiDocument = {
         summary: 'Create a webhook endpoint',
         description:
           'Requires `webhook:manage` (OWNER and ADMIN). The generated secret is ' +
-          'returned exactly once in this response; store it server-side. The URL ' +
-          'must be a public `http(s)` endpoint; loopback, private, link-local, and ' +
-          'non-HTTP destinations are rejected. Audited as `webhook.created`.',
+          'returned exactly once in this response; store it server-side. It is ' +
+          'stored encrypted at rest and decrypted only when delivering. The URL ' +
+          'must be a public `http(s)` endpoint on port 80/443; loopback, private, ' +
+          'link-local, and non-HTTP destinations are rejected. Audited as ' +
+          '`webhook.created`.',
         ...secured,
         parameters: [idParam('orgId'), idempotencyHeader],
         requestBody: jsonBody('CreateWebhook'),
@@ -839,8 +895,8 @@ export const openapiDocument = {
         description:
           'Requires `webhook:manage` (OWNER and ADMIN). Partial update of `url`, ' +
           '`events`, and/or `active`; at least one field is required. A new `url` ' +
-          'must be public `http(s)`. Secrets are not returned. Audited as ' +
-          '`webhook.updated`.',
+          'must be public `http(s)` on port 80/443. Secrets are not returned and ' +
+          'remain encrypted at rest. Audited as `webhook.updated`.',
         ...secured,
         parameters: [idParam('orgId'), idParam('webhookId')],
         requestBody: jsonBody('UpdateWebhook'),
@@ -887,6 +943,44 @@ export const openapiDocument = {
               secret: { type: 'string' },
             },
           }),
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '404': { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/organizations/{orgId}/webhooks/{webhookId}/deliveries': {
+      get: {
+        tags: ['Webhooks'],
+        summary: 'List webhook delivery history for an endpoint',
+        description:
+          'Requires `webhook:manage` (OWNER and ADMIN). Returns attempts for this ' +
+          'endpoint only, newest first. Secrets are never included. Supports ' +
+          'filtering by `status` and `event`.',
+        ...secured,
+        parameters: [
+          idParam('orgId'),
+          idParam('webhookId'),
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+          {
+            name: 'limit',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+          },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['PENDING', 'SUCCESS', 'FAILED'] },
+          },
+          {
+            name: 'event',
+            in: 'query',
+            schema: { type: 'string', enum: ['task.done'] },
+          },
+        ],
+        responses: {
+          '200': success(paginated('WebhookDelivery')),
+          '400': { $ref: '#/components/responses/ValidationError' },
           '401': { $ref: '#/components/responses/Unauthorized' },
           '403': { $ref: '#/components/responses/Forbidden' },
           '404': { $ref: '#/components/responses/NotFound' },
@@ -1232,6 +1326,36 @@ export const openapiDocument = {
           active: { type: 'boolean' },
         },
       },
+      WebhookDelivery: {
+        type: 'object',
+        required: [
+          'id',
+          'endpointId',
+          'event',
+          'payload',
+          'status',
+          'attempts',
+          'createdAt',
+        ],
+        properties: {
+          id: {
+            type: 'string',
+            format: 'uuid',
+            description: 'Stable delivery id also sent as x-taskflow-delivery.',
+          },
+          endpointId: { type: 'string', format: 'uuid' },
+          outboxEventId: { type: ['string', 'null'], format: 'uuid' },
+          event: { type: 'string', enum: ['task.done'] },
+          payload: { type: 'object', additionalProperties: true },
+          status: { type: 'string', enum: ['PENDING', 'SUCCESS', 'FAILED'] },
+          responseStatus: { type: ['integer', 'null'] },
+          responseBody: { type: ['string', 'null'] },
+          attempts: { type: 'integer', minimum: 0 },
+          lastError: { type: ['string', 'null'] },
+          createdAt: { type: 'string', format: 'date-time' },
+          deliveredAt: { type: ['string', 'null'], format: 'date-time' },
+        },
+      },
       ProjectMetrics: {
         type: 'object',
         required: ['projectId', 'total', 'counts', 'completionRate', 'updatedAt'],
@@ -1299,6 +1423,39 @@ export const openapiDocument = {
         required: ['currentPassword', 'newPassword'],
         properties: {
           currentPassword: { type: 'string', minLength: 1 },
+          newPassword: { type: 'string', minLength: 8, maxLength: 100 },
+        },
+      },
+      VerifyEmailRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      VerifyEmailConfirmRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['token'],
+        properties: {
+          token: { type: 'string', minLength: 1 },
+        },
+      },
+      ForgotPasswordRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+        },
+      },
+      ResetPasswordRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['token', 'newPassword'],
+        properties: {
+          token: { type: 'string', minLength: 1 },
           newPassword: { type: 'string', minLength: 8, maxLength: 100 },
         },
       },

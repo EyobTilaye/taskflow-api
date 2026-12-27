@@ -38,6 +38,7 @@ a system PostgreSQL) and Redis on `6379`. The API itself runs on the host, so
 | `npm run format`           | Prettier write                                  |
 | `npm run benchmark`        | Run the HTTP load benchmark (throughput + p95)  |
 | `npm run openapi:generate` | Regenerate `docs/openapi.json`                  |
+| `npm run smoke`            | Run the post-deploy smoke test flow             |
 
 ## Tenant isolation
 
@@ -105,7 +106,8 @@ queries membership directly rather than through the cache.
 
 Start at [docs/README.md](docs/README.md). Documentation rules live in
 [docs/conventions.md](docs/conventions.md); agent instructions in
-[AGENTS.md](AGENTS.md).
+[AGENTS.md](AGENTS.md). Production deployment manifests and migration policy
+live in [docs/production-deployment.md](docs/production-deployment.md).
 
 ## Sources of truth
 
